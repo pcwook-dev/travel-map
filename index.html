@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- connect-src를 지도 경계 데이터 주소로만 제한: 위치 기록이 밖으로 나갈 수 없음 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src https://cdn.jsdelivr.net/gh/southkorea/">
+<title>내가 다닌 길</title>
+<style>
+:root{
+  color-scheme:light;
+  --sea:#c5d8d5; --land:#f3f7f4; --ink:#17302f; --soft:#47605e; --line:#9db5b1;
+  --route:#c62f17; --panel:#e6efec;
+}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{font:16px/1.55 Pretendard,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
+  color:var(--ink);background:var(--sea);word-break:keep-all;letter-spacing:-.01em}
+#app{display:grid;grid-template-columns:348px minmax(0,1fr);height:100vh;height:100dvh}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:28px 26px;overflow-y:auto;
+  display:flex;flex-direction:column;gap:22px}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:22px;font-weight:800;letter-spacing:-.04em}
+button,select{font:inherit;color:inherit;cursor:pointer}
+select{background:transparent;border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.primary{width:100%;background:var(--route);color:#fff;border:0;border-radius:8px;padding:14px;font-size:18px;font-weight:700}
+.primary:hover{background:#a92410}
+.plain{background:none;border:0;padding:6px 0;text-decoration:underline;text-underline-offset:4px;color:var(--soft)}
+.plain:hover{color:var(--ink)}
+.second{width:100%;background:transparent;border:1px solid var(--ink);border-radius:8px;padding:10px;font-weight:600}
+.out{display:flex;gap:8px}
+.second:hover{background:var(--land)}
+button:disabled{opacity:.5;cursor:default}
+.actions{display:grid;gap:8px;justify-items:center}
+#msg{font-size:14px;color:var(--soft);white-space:pre-line}
+#msg.err{color:#8f1d0b;font-weight:600}
+#msg:empty{display:none}
+#kakao{display:grid;gap:8px;font-size:14px}
+.total{font-size:60px;font-weight:800;line-height:1;letter-spacing:-.06em;font-variant-numeric:tabular-nums}
+.total small{font-size:22px;letter-spacing:-.02em;margin-left:5px}
+.sub{color:var(--soft);font-size:14px;margin-top:8px}
+dl{display:grid;gap:6px}
+dl div{display:flex;justify-content:space-between;gap:12px}
+dt{color:var(--soft)} dd{font-weight:700;font-variant-numeric:tabular-nums}
+h2{font-size:15px;font-weight:700;margin-bottom:8px}
+#regions{list-style:none;padding:0;display:grid;gap:7px;font-size:14px}
+#regions li{display:grid;grid-template-columns:44px 1fr 52px;align-items:center;gap:10px}
+#regions i{height:6px;background:#cbdad6;border-radius:3px;overflow:hidden}
+#regions b{display:block;height:100%;background:var(--route)}
+#regions span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--soft)}
+details{font-size:14px;border-top:1px solid var(--line);padding-top:14px}
+summary{cursor:pointer;font-weight:700;font-size:15px}
+details h3{font-size:14px;margin-top:12px}
+details p{color:var(--soft);margin-top:3px}
+.foot{font-size:13px;color:var(--soft);margin-top:auto}
+main{position:relative;overflow:hidden;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#top{touch-action:none;cursor:grab}
+#top:active{cursor:grabbing}
+.zoom{position:absolute;right:16px;top:16px;display:grid;background:var(--land);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.zoom button{min-width:44px;height:42px;background:none;border:0;font-size:20px;line-height:1}
+.zoom button+button{border-top:1px solid var(--line)}
+.zoom button:last-child{font-size:13px;font-weight:600}
+.zoom button:hover{background:var(--panel)}
+.zoom button:focus-visible{outline-offset:-3px}
+#player{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:min(560px,calc(100% - 32px));
+  background:var(--land);border:1px solid var(--line);border-radius:10px;padding:10px 16px 10px 10px;display:flex;align-items:center;gap:14px}
+#play{background:var(--ink);color:#fff;border:0;border-radius:6px;height:40px;min-width:72px;font-weight:600}
+#seek{flex:1;min-width:0;accent-color:var(--route);height:28px}
+#date{min-width:76px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+#drop{position:fixed;inset:12px;border:4px dashed var(--route);border-radius:14px;background:#f3f7f4e6;
+  display:grid;place-items:center;font-size:26px;font-weight:800;pointer-events:none;z-index:5}
+@media(max-width:760px){
+  #app{display:flex;flex-direction:column;height:auto;min-height:100dvh}
+  main{height:68vh;height:68dvh;order:-1;flex:none}
+  aside{border-right:0;border-top:1px solid var(--line);padding:22px 20px;overflow:visible;flex:1}
+  #player{bottom:12px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <div class="head">
+      <h1>내가 다닌 길</h1>
+      <select id="year" aria-label="연도"><option>2026</option></select>
+    </div>
+    <div class="actions">
+      <button class="primary" id="import">가져오기</button>
+      <input type="file" id="file" multiple hidden>
+      <button class="plain" id="demo">예시 데이터로 먼저 보기</button>
+    </div>
+    <div id="kakao" hidden>
+      <p>카카오톡 안에서는 파일 선택이 안 될 수 있습니다.</p>
+      <button class="second" id="external">크롬·사파리로 열기</button>
+    </div>
+    <p id="msg" role="status"></p>
+    <section id="stats" hidden>
+      <p class="total"><span id="km">0</span><small>km</small></p>
+      <p class="sub" id="compare"></p>
+      <p class="sub">점선은 중간 기록이 없어 직선으로 이은 구간입니다.</p>
+    </section>
+    <dl id="facts" hidden>
+      <div><dt>기록이 남은 시군구</dt><dd id="muni"></dd></div>
+      <div><dt>기록이 남은 시도</dt><dd id="prov"></dd></div>
+      <div><dt>기록된 날</dt><dd id="days"></dd></div>
+      <div><dt>가장 많이 움직인 날</dt><dd id="best"></dd></div>
+    </dl>
+    <div id="save" class="out" hidden>
+      <button class="second" id="share">공유하기</button>
+      <button class="second" id="download">이미지로 저장</button>
+    </div>
+    <section id="regionBox" hidden><h2>시도별 다녀온 시군구</h2><ul id="regions"></ul></section>
+    <details id="help" open>
+      <summary>어떤 파일을 가져오나요?</summary>
+      <h3>안드로이드</h3>
+      <p>휴대폰 설정 → 위치 → 위치 서비스 → 타임라인 → 타임라인 데이터 내보내기</p>
+      <h3>아이폰</h3>
+      <p>구글 지도 → 프로필 사진 → 설정 → 개인 콘텐츠 → 타임라인 데이터 내보내기</p>
+      <p>메뉴 이름은 버전에 따라 조금 다를 수 있습니다. 타임라인이 켜져 있던 기간만 기록이 있습니다.</p>
+      <h3>타임라인을 안 썼다면</h3>
+      <p>운동 앱의 GPX 파일이나, 위치가 저장된 JPG 사진 원본을 여러 장 골라도 됩니다.</p>
+    </details>
+    <p class="foot">위치 기록은 이 브라우저 안에서만 처리되고 전송되거나 저장되지 않습니다. 행정구역 경계는 통계청 2018년 기준입니다(southkorea-maps).</p>
+  </aside>
+  <main id="stage">
+    <canvas id="base"></canvas><canvas id="route"></canvas>
+    <canvas id="top" role="img" aria-label="대한민국 지도와 이동 경로"></canvas>
+    <div class="zoom">
+      <button id="zin" aria-label="확대">+</button><button id="zout" aria-label="축소">−</button><button id="zfit">전체</button>
+    </div>
+    <div id="player" hidden>
+      <button id="play">재생</button>
+      <input type="range" id="seek" min="0" max="1000" value="1000" aria-label="재생 위치">
+      <span id="date"></span>
+    </div>
+  </main>
+</div>
+<div id="drop" hidden>여기에 놓으면 가져옵니다</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const MAP_URL = 'https://cdn.jsdelivr.net/gh/southkorea/southkorea-maps@master/kostat/2018/json/skorea-municipalities-2018-topo-simple.json';
+const PROV = {11:'서울',21:'부산',22:'대구',23:'인천',24:'광주',25:'대전',26:'울산',29:'세종',31:'경기',32:'강원',33:'충북',34:'충남',35:'전북',36:'전남',37:'경북',38:'경남',39:'제주'};
+const C = {sea:'#c5d8d5',land:'#f3f7f4',seen:'#f2d5c8',ink:'#17302f',soft:'#47605e',muni:'#d3dfdb',prov:'#93aca8',coast:'#4c6a67',route:'#c62f17'};
+const JUMP = 50, MIN_STEP = 0.04, KST = 324e5, DAY = 864e5; // km, km, ms, ms
+
+/* ---------- 좌표 ---------- */
+const rad = Math.PI / 180;
+const mx = lon => lon * rad;
+const my = lat => -Math.log(Math.tan(Math.PI / 4 + lat * rad / 2));
+function km(a, b) {
+  const p = Math.sin((b.lat - a.lat) * rad / 2), q = Math.sin((b.lon - a.lon) * rad / 2);
+  return 12742 * Math.asin(Math.sqrt(p * p + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * q * q));
+}
+function inKorea(lat, lon) {
+  if (lat < 33 || lat > 38.7 || lon < 124.5 || lon > 132) return false;
+  // 대마도·후쿠오카 쪽 제외
+  return !(lon > 129.1 && lat < 34.9) && !(lon > 127.6 && lat < 34);
+}
+
+/* ---------- 지도 ---------- */
+let geo = null, mapReady = null;
+function decodeTopo(t) {
+  const {scale: [sx, sy], translate: [tx, ty]} = t.transform;
+  const arcs = t.arcs.map(a => { let x = 0, y = 0; return a.map(d => { x += d[0]; y += d[1]; return [mx(x * sx + tx), my(y * sy + ty)]; }); });
+  const use = arcs.map(() => []);
+  const regions = Object.values(t.objects)[0].geometries.filter(g => g.arcs).map(g => {
+    const polys = (g.type === 'Polygon' ? [g.arcs] : g.arcs).map(rings => rings.map(ring => {
+      const out = [];
+      for (const i of ring) {
+        const k = i < 0 ? ~i : i; use[k].push(g.properties.code);
+        const pts = i < 0 ? arcs[k].slice().reverse() : arcs[k];
+        for (let j = out.length ? 1 : 0; j < pts.length; j++) out.push(pts[j]);
+      }
+      return out;
+    }));
+    const b = [1e9, 1e9, -1e9, -1e9];
+    for (const r of polys.flat()) for (const [x, y] of r) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); }
+    return {name: g.properties.name, code: g.properties.code, polys, b};
+  });
+  const line = {coast: [], prov: [], muni: []};
+  arcs.forEach((a, i) => {
+    const u = use[i];
+    line[u.length < 2 ? 'coast' : u.some(c => c.slice(0, 2) !== u[0].slice(0, 2)) ? 'prov' : 'muni'].push(a);
+  });
+  return {regions, line};
+}
+function loadMap() {
+  return mapReady = fetch(MAP_URL).then(r => { if (!r.ok) throw Error(r.status); return r.json(); })
+    .then(t => { geo = decodeTopo(t); redraw(); })
+    .catch(e => { mapReady = null; throw Error('지도를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.'); });
+}
+function regionAt(x, y) {
+  for (const r of geo.regions) {
+    if (x < r.b[0] || x > r.b[2] || y < r.b[1] || y > r.b[3]) continue;
+    for (const poly of r.polys) {
+      let hit = false;
+      for (const ring of poly) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i], [xj, yj] = ring[j];
+        if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) hit = !hit;
+      }
+      if (hit) return r;
+    }
+  }
+  return null;
+}
+
+/* ---------- 파일 읽기: {t, lat, lon} 목록으로 통일 ---------- */
+function collector() {
+  const pts = []; let noTime = 0;
+  const add = (lat, lon, time) => {
+    lat = +lat; lon = +lon;
+    if (!isFinite(lat) || !isFinite(lon) || (!lat && !lon)) return;
+    const t = typeof time === 'number' ? time : Date.parse(time);
+    if (!isFinite(t)) { noTime++; return; }
+    pts.push({t, lat, lon});
+  };
+  return {pts, add, get noTime() { return noTime; }};
+}
+// "37.5°, 127.0°" (안드로이드) / "geo:37.5,127.0" (아이폰)
+function pair(v) {
+  const s = typeof v === 'string' ? v : v && (v.latLng || v.LatLng);
+  const m = typeof s === 'string' && s.match(/-?\d+(?:\.\d+)?/g);
+  return m && m.length > 1 ? m : null;
+}
+function parseJSON(d, c) {
+  const put = (v, t) => { const p = pair(v); if (p) c.add(p[0], p[1], t); };
+  const e7 = (o, t) => { if (o) c.add((o.latitudeE7 ?? o.latE7) / 1e7, (o.longitudeE7 ?? o.lngE7) / 1e7, t); };
+  const segs = Array.isArray(d) ? d : d.semanticSegments;
+  if (Array.isArray(segs)) {
+    for (const s of segs) {
+      const t0 = Date.parse(s.startTime);
+      for (const p of s.timelinePath || []) put(p.point, p.time || t0 + (+p.durationMinutesOffsetFromStartTime || 0) * 6e4);
+      const place = s.visit?.topCandidate?.placeLocation;
+      if (place) { put(place, s.startTime); put(place, s.endTime); }
+      if (s.activity) { put(s.activity.start, s.startTime); put(s.activity.end, s.endTime); }
+    }
+    return true;
+  }
+  if (Array.isArray(d.timelineObjects)) {
+    for (const o of d.timelineObjects) {
+      const a = o.activitySegment, v = o.placeVisit;
+      if (v) { e7(v.location, v.duration?.startTimestamp); e7(v.location, v.duration?.endTimestamp); }
+      if (!a) continue;
+      const t0 = Date.parse(a.duration?.startTimestamp), t1 = Date.parse(a.duration?.endTimestamp);
+      e7(a.startLocation, t0);
+      const raw = a.simplifiedRawPath?.points, way = a.waypointPath?.waypoints || [];
+      if (raw?.length) raw.forEach(p => e7(p, p.timestamp));
+      else way.forEach((p, i) => e7(p, t0 + (t1 - t0) * (i + 1) / (way.length + 1)));
+      e7(a.endLocation, t1);
+    }
+    return true;
+  }
+  if (Array.isArray(d.locations)) {
+    for (const l of d.locations) if (!(l.accuracy > 200)) e7(l, l.timestamp || +l.timestampMs);
+    return true;
+  }
+  return false;
+}
+function parseGPX(text, c) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if (doc.querySelector('parsererror')) return false;
+  const list = doc.querySelectorAll('trkpt,rtept,wpt');
+  list.forEach(p => c.add(p.getAttribute('lat'), p.getAttribute('lon'), p.querySelector('time')?.textContent));
+  return list.length > 0;
+}
+function parseJPEG(buf, c) {
+  const v = new DataView(buf);
+  if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return false;
+  let o = 2;
+  while (o + 10 < v.byteLength) {
+    const mark = v.getUint16(o), len = v.getUint16(o + 2);
+    if (mark === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) break;
+    if ((mark >> 8) !== 0xFF || mark === 0xFFDA) return false;
+    o += 2 + len;
+  }
+  try {
+    const base = o + 10, le = v.getUint16(base) === 0x4949;
+    const u16 = p => v.getUint16(base + p, le), u32 = p => v.getUint32(base + p, le);
+    const ifd = p => { const m = {}; for (let i = 0, n = u16(p); i < n; i++) { const e = p + 2 + i * 12; m[u16(e)] = {n: u32(e + 4), at: e + 8}; } return m; };
+    const str = (e, off) => { let s = ''; for (let i = 0; i < e.n; i++) s += String.fromCharCode(v.getUint8(base + off + i)); return s; };
+    const dms = e => { const p = u32(e.at), r = i => u32(p + i * 8) / (u32(p + i * 8 + 4) || 1); return r(0) + r(1) / 60 + r(2) / 3600; };
+    const root = ifd(u32(4)), gps = root[0x8825] && ifd(u32(root[0x8825].at)), ex = root[0x8769] && ifd(u32(root[0x8769].at));
+    if (!gps?.[2] || !gps[4]) return false;
+    const lat = dms(gps[2]) * (str({n: 1}, gps[1].at) === 'S' ? -1 : 1), lon = dms(gps[4]) * (str({n: 1}, gps[3].at) === 'W' ? -1 : 1);
+    const m = ex?.[0x9003] && str(ex[0x9003], u32(ex[0x9003].at)).match(/(\d{4}):(\d\d):(\d\d) (\d\d:\d\d:\d\d)/);
+    c.add(lat, lon, m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}+09:00` : NaN);
+    return true;
+  } catch { return false; }
+}
+async function readFiles(files) {
+  const c = collector(), bad = [];
+  for (const f of files) {
+    let ok = false;
+    try {
+      if (/\.jpe?g$/i.test(f.name)) ok = parseJPEG(await f.slice(0, 262144).arrayBuffer(), c);
+      else if (/\.gpx$/i.test(f.name)) ok = parseGPX(await f.text(), c);
+      else if (/\.json$/i.test(f.name)) ok = parseJSON(JSON.parse(await f.text()), c);
+    } catch (e) { console.warn(f.name, e); }
+    if (!ok) bad.push(f.name);
+  }
+  return {pts: c.pts, noTime: c.noTime, bad};
+}
+
+/* ---------- 경로 계산 ---------- */
+let all = [], trip = null, isDemo = false;
+const kst = t => new Date(t + KST);
+const dayLabel = t => { const d = kst(t); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`; };
+function build(year) {
+  const from = Date.UTC(year, 0, 1) - KST, to = Date.UTC(year + 1, 0, 1) - KST;
+  const P = [], days = new Map(), seen = new Set(), cache = new Map();
+  let last = null, cut = true, total = 0;
+  for (const p of all) {
+    if (p.t < from || p.t >= to) continue;
+    if (!inKorea(p.lat, p.lon)) { cut = true; continue; } // 해외 구간은 선을 잇지 않음
+    const day = Math.floor((p.t + KST) / DAY);
+    if (!days.has(day)) days.set(day, 0);
+    let d = 0;
+    if (last && !cut) {
+      d = km(last, p);
+      if (d < MIN_STEP) continue;
+      if (d > 5 && d / Math.max((p.t - last.t) / 36e5, 1e-6) > 1100) continue; // 튀는 좌표
+      total += d; days.set(day, days.get(day) + d);
+    }
+    const q = {t: p.t, lat: p.lat, lon: p.lon, x: mx(p.lon), y: my(p.lat), cut, jump: d > JUMP};
+    const key = Math.round(p.lat * 500) + ',' + Math.round(p.lon * 500);
+    if (!cache.has(key)) { const r = regionAt(q.x, q.y); cache.set(key, r); if (r) seen.add(r); }
+    P.push(q); last = q; cut = false;
+  }
+  let best = null;
+  for (const [k, v] of days) if (!best || v > best[1]) best = [k, v];
+  return {year, P, total, seen, days: days.size, best};
+}
+
+/* ---------- 그리기 ---------- */
+const stage = $('stage'), ctxs = ['base', 'route', 'top'].map(i => $(i).getContext('2d'));
+const [bctx, rctx, tctx] = ctxs;
+let W = 0, H = 0, view = {s: 1, ox: 0, oy: 0}, touched = false, shown = 0, drawn = 0;
+function fitView(w, h, pad) {
+  const x0 = mx(125.9), x1 = mx(129.75), y0 = my(38.65), y1 = my(33.08);
+  const s = Math.min((w - pad.x * 2) / (x1 - x0), (h - pad.top - pad.bottom) / (y1 - y0));
+  return {s, ox: w / 2 - s * (x0 + x1) / 2, oy: pad.top + (h - pad.top - pad.bottom) / 2 - s * (y0 + y1) / 2};
+}
+const fit = () => { view = fitView(W, H, {x: 16, top: 20, bottom: trip ? 88 : 20}); touched = false; redraw(); };
+function trace(ctx, v, pts) {
+  for (let i = 0; i < pts.length; i++) ctx[i ? 'lineTo' : 'moveTo'](pts[i][0] * v.s + v.ox, pts[i][1] * v.s + v.oy);
+}
+function drawLand(ctx, v, seen) {
+  if (!geo) return;
+  const fill = (list, color) => {
+    ctx.beginPath();
+    for (const r of list) for (const poly of r.polys) for (const ring of poly) trace(ctx, v, ring);
+    ctx.fillStyle = color; ctx.fill('evenodd');
+  };
+  fill(geo.regions, C.land);
+  if (seen) fill([...seen], C.seen);
+  ctx.lineJoin = 'round';
+  for (const [k, w] of [['muni', .7], ['prov', 1.2], ['coast', 1]]) {
+    ctx.beginPath(); geo.line[k].forEach(a => trace(ctx, v, a));
+    ctx.strokeStyle = C[k]; ctx.lineWidth = w; ctx.stroke();
+  }
+}
+// 반투명 선을 겹쳐 그려서 자주 다닌 길일수록 진해짐
+function drawRoute(ctx, v, P, from, to, width) {
+  ctx.strokeStyle = C.route; ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+  const X = p => p.x * v.s + v.ox, Y = p => p.y * v.s + v.oy;
+  let open = false, n = 0, lx = 0, ly = 0;
+  const flush = () => { if (open) { ctx.globalAlpha = .55; ctx.lineWidth = width; ctx.stroke(); } open = false; n = 0; };
+  for (let i = Math.max(from, 1); i < to; i++) {
+    const a = P[i - 1], b = P[i];
+    if (b.cut) { flush(); continue; }
+    if (b.jump) {
+      flush(); ctx.beginPath(); ctx.moveTo(X(a), Y(a)); ctx.lineTo(X(b), Y(b));
+      ctx.setLineDash([width * 2, width * 3]); ctx.globalAlpha = .5; ctx.lineWidth = width * .75; ctx.stroke(); ctx.setLineDash([]);
+      continue;
+    }
+    if (!open) { ctx.beginPath(); lx = X(a); ly = Y(a); ctx.moveTo(lx, ly); open = true; }
+    const x = X(b), y = Y(b);
+    if (Math.abs(x - lx) + Math.abs(y - ly) > .7 || i === to - 1 || P[i + 1].jump || P[i + 1].cut) { ctx.lineTo(x, y); lx = x; ly = y; n++; }
+    if (n > 150) { ctx.lineTo(x, y); flush(); }
+  }
+  flush(); ctx.globalAlpha = 1;
+}
+const routeWidth = () => Math.min(4, 1.7 + Math.max(0, Math.log2(view.s / fitView(W, H, {x: 16, top: 20, bottom: 88}).s)) * .35);
+function paintRoute() {
+  if (!trip) return;
+  if (shown < drawn) { rctx.clearRect(0, 0, W, H); drawn = 0; }
+  if (shown > drawn) { drawRoute(rctx, view, trip.P, drawn, shown, routeWidth()); drawn = shown; }
+  tctx.clearRect(0, 0, W, H);
+  const p = trip.P[shown - 1];
+  if (!p) return;
+  $('date').textContent = dayLabel(p.t);
+  if (shown < trip.P.length) {
+    tctx.beginPath(); tctx.arc(p.x * view.s + view.ox, p.y * view.s + view.oy, 7, 0, 7);
+    tctx.fillStyle = C.route; tctx.fill(); tctx.strokeStyle = '#fff'; tctx.lineWidth = 2.5; tctx.stroke();
+  }
+}
+let queued = false;
+function redraw() {
+  if (queued) return; queued = true;
+  requestAnimationFrame(() => {
+    queued = false;
+    for (const c of ctxs) c.clearRect(0, 0, W, H);
+    drawLand(bctx, view, trip?.seen);
+    drawn = 0; paintRoute();
+  });
+}
+new ResizeObserver(() => {
+  const r = stage.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2), ow = W, oh = H;
+  W = r.width; H = r.height;
+  for (const c of ctxs) { c.canvas.width = W * dpr; c.canvas.height = H * dpr; c.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  if (touched) { view.ox += (W - ow) / 2; view.oy += (H - oh) / 2; redraw(); } else fit();
+}).observe(stage);
+
+/* ---------- 확대·이동 ---------- */
+function zoom(f, x = W / 2, y = H / 2) {
+  const min = fitView(W, H, {x: 16, top: 20, bottom: 20}).s * .7;
+  f = Math.min(Math.max(view.s * f, min), min * 400) / view.s;
+  view = {s: view.s * f, ox: x - (x - view.ox) * f, oy: y - (y - view.oy) * f}; touched = true; redraw();
+}
+const top_ = $('top'), fingers = new Map();
+top_.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0016), e.offsetX, e.offsetY); }, {passive: false});
+top_.addEventListener('pointerdown', e => { top_.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.offsetX, e.offsetY]); });
+top_.addEventListener('pointermove', e => {
+  const old = fingers.get(e.pointerId); if (!old) return;
+  const now = [e.offsetX, e.offsetY], other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+  fingers.set(e.pointerId, now);
+  if (other) {
+    const dist = p => Math.hypot(p[0] - other[0], p[1] - other[1]) || 1;
+    zoom(dist(now) / dist(old), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2);
+  } else { view.ox += now[0] - old[0]; view.oy += now[1] - old[1]; touched = true; redraw(); }
+});
+for (const n of ['pointerup', 'pointercancel']) top_.addEventListener(n, e => fingers.delete(e.pointerId));
+$('zin').onclick = () => zoom(1.6); $('zout').onclick = () => zoom(1 / 1.6); $('zfit').onclick = fit;
+
+/* ---------- 재생 ---------- */
+let playing = false, pos = 0, prev = 0;
+function setPlaying(on) { playing = on; $('play').textContent = on ? '멈춤' : '재생'; if (on) { prev = performance.now(); requestAnimationFrame(tick); } }
+function setPos(v) {
+  pos = Math.min(Math.max(v, 0), 1); shown = Math.max(1, Math.round(pos * trip.P.length));
+  $('seek').value = pos * 1000; paintRoute();
+}
+function tick(now) {
+  if (!playing) return;
+  setPos(pos + (now - prev) / 18000); prev = now;
+  if (pos >= 1) setPlaying(false); else requestAnimationFrame(tick);
+}
+$('play').onclick = () => { if (!playing && pos >= 1) setPos(0); setPlaying(!playing); };
+$('seek').oninput = e => { setPlaying(false); setPos(e.target.value / 1000); };
+
+/* ---------- 결과 표시 ---------- */
+const num = n => Math.round(n).toLocaleString('ko-KR');
+function say(text, err) { $('msg').textContent = text; $('msg').className = err ? 'err' : ''; }
+const provOf = r => r.code.slice(0, 2);
+function show(year) {
+  setPlaying(false);
+  trip = build(year); shown = drawn = 0;
+  const any = trip.P.length > 0;
+  for (const id of ['stats', 'facts', 'save', 'regionBox', 'player']) $(id).hidden = !any;
+  if (!any) { trip = null; fit(); return false; }
+  $('km').textContent = num(trip.total);
+  const laps = trip.total / 325; // 서울~부산 직선거리
+  $('compare').textContent = laps >= 1 ? `서울에서 부산까지 직선거리의 ${laps.toFixed(1)}배` : '';
+  $('muni').textContent = `${trip.seen.size} / ${geo.regions.length}`;
+  const got = {}, tot = {};
+  for (const r of geo.regions) tot[provOf(r)] = (tot[provOf(r)] || 0) + 1;
+  for (const r of trip.seen) got[provOf(r)] = (got[provOf(r)] || 0) + 1;
+  $('prov').textContent = `${Object.keys(got).length} / ${Object.keys(tot).length}`;
+  $('days').textContent = `${trip.days}일`;
+  $('best').textContent = `${dayLabel(trip.best[0] * DAY - KST)}, ${num(trip.best[1])}km`;
+  $('regions').replaceChildren(...Object.keys(got).sort((a, b) => got[b] / tot[b] - got[a] / tot[a]).map(k => {
+    const li = document.createElement('li'), a = document.createElement('span'), i = document.createElement('i'), b = document.createElement('b'), c = document.createElement('span');
+    a.textContent = PROV[k] || k; b.style.width = got[k] / tot[k] * 100 + '%'; c.textContent = `${got[k]} / ${tot[k]}`;
+    i.append(b); li.append(a, i, c); return li;
+  }));
+  $('help').open = false;
+  fit();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) setPos(1); else { setPos(0); setPlaying(true); }
+  return true;
+}
+function accept(pts, note) {
+  pts.sort((a, b) => a.t - b.t); all = pts;
+  const count = {};
+  for (const p of pts) if (inKorea(p.lat, p.lon)) { const y = kst(p.t).getUTCFullYear(); count[y] = (count[y] || 0) + 1; }
+  const years = Object.keys(count).map(Number).sort((a, b) => b - a);
+  if (!years.length) { say('국내 이동 기록을 찾지 못했습니다.' + note, true); return; }
+  const year = count[2026] ? 2026 : years[0];
+  $('year').replaceChildren(...years.map(y => new Option(y, y, false, y === year)));
+  say((year === 2026 ? '' : `2026년 기록이 없어 ${year}년을 보여드립니다.`) + note);
+  show(year);
+  if (innerWidth <= 760) stage.scrollIntoView({behavior: 'smooth'});
+}
+$('year').onchange = e => { if (all.length) show(+e.target.value); };
+
+async function importFiles(files) {
+  if (!files.length) return;
+  $('import').disabled = true; say('읽는 중…');
+  try {
+    await (mapReady || loadMap());
+    const r = await readFiles([...files]);
+    let note = '';
+    if (r.noTime) note += `\n날짜가 없는 좌표 ${num(r.noTime)}개는 제외했습니다.`;
+    if (r.bad.length) note += `\n위치를 읽지 못한 파일 ${r.bad.length}개: ${r.bad.slice(0, 3).join(', ')}${r.bad.length > 3 ? ' 등' : ''}`;
+    if (!r.pts.length) say('가져올 위치 기록이 없습니다.' + note, true);
+    else { isDemo = false; accept(r.pts, note); }
+  } catch (e) { say(e.message, true); }
+  $('import').disabled = false;
+}
+$('import').onclick = () => $('file').click();
+$('file').onchange = async e => { await importFiles(e.target.files); e.target.value = ''; };
+let depth = 0;
+addEventListener('dragenter', e => { e.preventDefault(); depth++; $('drop').hidden = false; });
+addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('drop').hidden = true; } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); depth = 0; $('drop').hidden = true; importFiles(e.dataTransfer.files); });
+
+/* ---------- 예시 ---------- */
+function demoPoints() {
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647 - .5;
+  const out = [];
+  const go = (month, day, hour, hours, path) => {
+    const t0 = Date.UTC(2026, month - 1, day, hour) - KST, n = path.length - 1;
+    const len = path.slice(1).map((b, i) => km({lat: path[i][0], lon: path[i][1]}, {lat: b[0], lon: b[1]})), sum = len.reduce((a, b) => a + b);
+    let done = 0;
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [path[i], path[i + 1]], steps = len[i] > 200 ? 1 : Math.max(2, Math.ceil(len[i] / 1.5)), amp = Math.min(len[i] / 900, .02), ph = rnd() * 6;
+      for (let k = 0; k < steps; k++) {
+        const f = k / steps, w = len[i] > 200 ? 0 : Math.sin(f * Math.PI) * Math.sin(f * 7 + ph) * amp;
+        out.push({t: t0 + (done + len[i] * f) / sum * hours * 36e5, lat: a[0] + (b[0] - a[0]) * f + w + rnd() * .002, lon: a[1] + (b[1] - a[1]) * f + w + rnd() * .002});
+      }
+      done += len[i];
+    }
+    const e = path[n]; out.push({t: t0 + hours * 36e5, lat: e[0], lon: e[1]});
+  };
+  const home = [37.55, 126.99], work = [37.395, 127.11], back = p => p.slice().reverse();
+  const A = {
+    busan: [home, [37.27, 127.1], [36.82, 127.16], [36.35, 127.42], [36.12, 128.11], [35.87, 128.6], [35.84, 129.21], [35.54, 129.3], [35.16, 129.16]],
+    east: [home, [37.48, 127.5], [37.35, 127.95], [37.55, 128.45], [37.75, 128.88], [38.07, 128.62], [38.2, 128.58]],
+    jeonju: [home, [37.0, 127.1], [36.45, 127.12], [35.82, 127.15], [35.4, 127.38], [34.95, 127.49], [34.74, 127.74]],
+    west: [home, [37.2, 126.83], [36.78, 126.45], [36.33, 126.55], [35.97, 126.72], [35.16, 126.85], [34.81, 126.39]],
+    south: [[35.16, 129.16], [35.23, 128.68], [35.18, 128.1], [34.85, 128.43]],
+    andong: [home, [37.35, 127.95], [36.97, 128.36], [36.57, 128.73], [36.02, 129.36]],
+    jeju: [home, [37.56, 126.8], [33.51, 126.49], [33.46, 126.31], [33.24, 126.42], [33.25, 126.56], [33.46, 126.93], [33.51, 126.52]]
+  };
+  const trips = [[2, 14, A.busan.concat(A.south.slice(1))], [3, 21, A.jeonju], [5, 2, A.east], [6, 6, A.west], [7, 25, A.jeju], [8, 15, A.east], [9, 25, A.busan], [10, 17, A.andong], [12, 24, A.jeonju]];
+  for (let d = 0; d < 360; d += 2) { const x = new Date(Date.UTC(2026, 0, 2 + d)), m = x.getUTCMonth() + 1, k = x.getUTCDate(); if (trips.some(([a, b]) => { const n = (x - Date.UTC(2026, a - 1, b)) / DAY; return n >= 0 && n <= 3; })) continue; go(m, k, 8, 1, [home, [37.48, 127.03], work]); go(m, k, 19, 1, [work, [37.48, 127.03], home]); }
+  for (const [m, d, p] of trips) { go(m, d, 21, 2, [home, home.map(v => v + .01)]); go(m, d + 1, 9, 6, p); go(m, d + 3, 9, 5, back(p)); }
+  return out;
+}
+$('demo').onclick = async () => {
+  try { await (mapReady || loadMap()); isDemo = true; accept(demoPoints(), '지금 보이는 것은 가상으로 만든 예시 경로입니다.'); } catch (e) { say(e.message, true); }
+};
+
+/* ---------- 이미지 저장 ---------- */
+function shareCanvas() {
+  const w = 1080, h = 1350, k = 2, c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = w * k; c.height = h * k; x.scale(k, k);
+  const font = (wt, px) => `${wt} ${px}px Pretendard,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif`;
+  x.fillStyle = C.sea; x.fillRect(0, 0, w, h);
+  const v = fitView(w, h, {x: 40, top: 60, bottom: 60}); v.ox += 110;
+  drawLand(x, v, trip.seen); drawRoute(x, v, trip.P, 0, trip.P.length, 2.4);
+  x.fillStyle = C.ink; x.textBaseline = 'alphabetic';
+  x.font = font(800, 84); x.fillText(trip.year, 56, 124);
+  x.font = font(700, 36); x.fillText(isDemo ? '내가 다닌 길 (예시)' : '내가 다닌 길', 58, 176);
+  x.textAlign = 'right';
+  x.font = font(800, 76); x.fillText(num(trip.total) + 'km', w - 56, h - 110);
+  x.font = font(600, 30); x.fillStyle = C.soft; x.fillText(`시군구 ${trip.seen.size}곳`, w - 58, h - 62);
+  return c;
+}
+const shareFile = () => new Promise((ok, no) => shareCanvas().toBlob(b => b ? ok(new File([b], `my-route-${trip.year}.png`, {type: 'image/png'})) : no(Error('이미지를 만들지 못했습니다.')), 'image/png'));
+function download(file) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+$('download').onclick = () => shareFile().then(download).catch(e => say(e.message, true));
+$('share').onclick = async () => {
+  try {
+    const file = await shareFile(), data = {files: [file]};
+    if (navigator.canShare?.(data)) await navigator.share(data);
+    else { download(file); say('이 브라우저는 바로 공유를 지원하지 않아 이미지로 저장했습니다. 저장된 이미지를 보내 주세요.'); }
+  } catch (e) { if (e.name !== 'AbortError') say('공유하지 못했습니다. 이미지로 저장한 뒤 보내 주세요.', true); }
+};
+if (/KAKAOTALK/i.test(navigator.userAgent)) {
+  $('kakao').hidden = false;
+  $('external').onclick = () => { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href); };
+}
+loadMap().catch(e => say(e.message, true));
+</script>
+</body>
+</html>

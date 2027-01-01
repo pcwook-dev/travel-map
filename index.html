@@ -91,6 +91,9 @@ main{position:relative;overflow:hidden;min-height:0}
 canvas{position:absolute;inset:0;width:100%;height:100%}
 #top{touch-action:none;cursor:grab}
 #top:active{cursor:grabbing}
+.maptitle{position:absolute;left:24px;top:20px;max-width:calc(100% - 100px);pointer-events:none}
+.maptitle h2{font-size:32px;font-weight:800;letter-spacing:-.05em;line-height:1.25;margin:0}
+.maptitle p{font-size:17px;font-weight:600;color:var(--soft);margin-top:4px;font-variant-numeric:tabular-nums}
 .zoom{position:absolute;right:16px;top:16px;display:grid;background:var(--land);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .zoom button{min-width:44px;height:42px;background:none;border:0;font-size:20px;line-height:1}
 .zoom button+button{border-top:1px solid var(--line)}
@@ -109,17 +112,20 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
   main{height:68vh;height:68dvh;order:-1;flex:none}
   aside{border-right:0;border-top:1px solid var(--line);padding:22px 20px;overflow:visible;flex:1}
   #player{bottom:12px}
+  .maptitle{left:16px;top:14px;max-width:calc(100% - 84px)}
+  .maptitle h2{font-size:25px}
+  .maptitle p{font-size:15px}
 }
 </style>
 </head>
 <body>
 <div id="app">
   <aside>
-    <div class="head">
+    <div class="head" id="top-row">
       <h1>내가 다닌 길</h1>
       <select id="year" aria-label="연도"><option>2026</option></select>
     </div>
-    <div class="actions">
+    <div class="actions" id="actions">
       <button class="primary" id="import">가져오기</button>
       <input type="file" id="file" multiple hidden>
       <button class="second big" id="guideOpen">처음이세요? 쉬운 안내 보기</button>
@@ -158,6 +164,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
   <main id="stage">
     <canvas id="base"></canvas><canvas id="route"></canvas>
     <canvas id="top" role="img" aria-label="대한민국 지도와 이동 경로"></canvas>
+    <div class="maptitle"><h2 id="mapTitle"></h2><p id="mapSub">이동 기록을 가져오면 이 지도에 길이 그려집니다</p></div>
     <div class="zoom">
       <button id="zin" aria-label="확대">+</button><button id="zout" aria-label="축소">−</button><button id="zfit">전체</button>
     </div>
@@ -509,7 +516,8 @@ function fitView(w, h, pad) {
   const s = Math.min((w - pad.x * 2) / (x1 - x0), (h - pad.top - pad.bottom) / (y1 - y0));
   return {s, ox: w / 2 - s * (x0 + x1) / 2, oy: pad.top + (h - pad.top - pad.bottom) / 2 - s * (y0 + y1) / 2};
 }
-const fit = () => { view = fitView(W, H, {x: 16, top: 20, bottom: trip ? 88 : 20}); touched = false; redraw(); };
+const topPad = () => W < 700 ? 88 : 20; // 좁은 화면에서는 지도 위 제목 자리를 비움
+const fit = () => { view = fitView(W, H, {x: 16, top: topPad(), bottom: trip ? 88 : 20}); touched = false; redraw(); };
 function trace(ctx, v, pts) {
   for (let i = 0; i < pts.length; i++) ctx[i ? 'lineTo' : 'moveTo'](pts[i][0] * v.s + v.ox, pts[i][1] * v.s + v.oy);
 }
@@ -618,6 +626,12 @@ $('seek').oninput = e => { setPlaying(false); setPos(e.target.value / 1000); };
 
 /* ---------- 결과 표시 ---------- */
 const num = n => Math.round(n).toLocaleString('ko-KR');
+function setMapTitle(year, sub) {
+  const gap = new Date().getFullYear() - year;
+  $('mapTitle').textContent = `${gap === 0 ? '올해' : gap === 1 ? '지난해' : year + '년'} 내가 다녀온 길`;
+  if (sub) $('mapSub').textContent = sub;
+}
+setMapTitle(2026);
 function say(text, err) { $('msg').textContent = text; $('msg').className = err ? 'err' : ''; }
 const provOf = r => r.code.slice(0, 2);
 function show(year) {
@@ -625,7 +639,13 @@ function show(year) {
   trip = build(year); shown = drawn = 0;
   const any = trip.P.length > 0;
   for (const id of ['stats', 'review', 'facts', 'save', 'regionBox', 'player']) $(id).hidden = !any;
+  // 결과를 먼저 보여주고, 가져오기 단추는 그 아래로
+  $(any ? 'regionBox' : 'top-row').after($('actions'));
+  $('import').textContent = any && !isDemo ? '다른 기록 가져오기' : '가져오기';
+  $('import').className = any && !isDemo ? 'second big' : 'primary';
+  document.querySelector('aside').scrollTop = 0;
   if (!any) { trip = null; fit(); return false; }
+  setMapTitle(year, trip.range ? `${year} | ${trip.range}` : String(year));
   $('period').textContent = trip.year;
   if (trip.range) { const bar = document.createElement('span'); bar.textContent = '|'; $('period').append(bar, trip.range); }
   $('km').textContent = num(trip.total);
@@ -782,10 +802,74 @@ $('resultFile').onclick = () => {
 $('resultClose').onclick = () => $('result').close();
 
 /* ---------- 동영상 ---------- */
-const FILM = {w: 720, h: 1280, run: 11000, hold: 2800};
-function filmType() {
+const FILM = {w: 720, h: 1280, fps: 30, run: 11000, hold: 2800};
+// 녹화 방식(MediaRecorder)의 MP4는 조각난 구조라 폰 기본 플레이어가 못 여는 경우가 있어, 가능하면 직접 만든다
+async function h264Config() {
+  if (!window.VideoEncoder || !window.VideoFrame) return null;
+  for (const codec of ['avc1.42E01F', 'avc1.42001F', 'avc1.4D401F', 'avc1.640028']) {
+    const c = {codec, width: FILM.w, height: FILM.h, bitrate: 4e6, framerate: FILM.fps, avc: {format: 'avc'}};
+    try { if ((await VideoEncoder.isConfigSupported(c)).supported) return c; } catch { /* 다음 후보 */ }
+  }
+  return null;
+}
+function recorderType() {
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return null;
-  return ['video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1.4D401F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || null;
+  return ['video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1.4D401F', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || null;
+}
+// 영상 한 줄만 있는 MP4(ftyp, moov, mdat 순서). samples: [{data, key}], avcC: 디코더 설정
+function muxMP4(samples, avcC) {
+  const {w, h, fps} = FILM, scale = fps * 1000, total = samples.length * 1000;
+  const u8 = (...a) => Uint8Array.from(a), u16 = n => u8(n >> 8 & 255, n & 255), u32 = n => u8(n >>> 24, n >>> 16 & 255, n >>> 8 & 255, n & 255);
+  const str = t => Uint8Array.from(t, c => c.charCodeAt(0)), zero = n => new Uint8Array(n);
+  const join = list => { const o = new Uint8Array(list.reduce((n, a) => n + a.length, 0)); let p = 0; for (const a of list) { o.set(a, p); p += a.length; } return o; };
+  const box = (type, ...body) => { const b = join(body); return join([u32(b.length + 8), str(type), b]); };
+  const full = (type, flags, ...body) => box(type, u32(flags), ...body);
+  const matrix = join([0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000].map(u32));
+  const ftyp = box('ftyp', str('isom'), u32(512), str('isomiso2avc1mp41'));
+  const keys = samples.flatMap((x, i) => x.key ? [i + 1] : []);
+  const moov = offset => box('moov',
+    full('mvhd', 0, zero(8), u32(1000), u32(Math.round(total * 1000 / scale)), u32(0x10000), u16(0x100), zero(10), matrix, zero(24), u32(2)),
+    box('trak',
+      full('tkhd', 3, zero(8), u32(1), zero(4), u32(Math.round(total * 1000 / scale)), zero(16), matrix, u32(w * 65536), u32(h * 65536)),
+      box('mdia',
+        full('mdhd', 0, zero(8), u32(scale), u32(total), u16(0x55C4), u16(0)),
+        full('hdlr', 0, zero(4), str('vide'), zero(12), str('VideoHandler\0')),
+        box('minf', full('vmhd', 1, zero(8)), box('dinf', full('dref', 0, u32(1), full('url ', 1))),
+          box('stbl',
+            full('stsd', 0, u32(1), box('avc1', zero(6), u16(1), zero(16), u16(w), u16(h), u32(0x480000), u32(0x480000), zero(4), u16(1), zero(32), u16(24), u16(0xFFFF), box('avcC', avcC))),
+            full('stts', 0, u32(1), u32(samples.length), u32(1000)),
+            full('stss', 0, u32(keys.length), ...keys.map(u32)),
+            full('stsc', 0, u32(1), u32(1), u32(samples.length), u32(1)),
+            full('stsz', 0, u32(0), u32(samples.length), ...samples.map(x => u32(x.data.length))),
+            full('stco', 0, u32(1), u32(offset)))))));
+  const size = samples.reduce((n, x) => n + x.data.length, 0), head = moov(ftyp.length + moov(0).length + 8);
+  return [ftyp, head, u32(size + 8), str('mdat'), ...samples.map(x => x.data)];
+}
+async function encodeFilm(reel, config, job, progress) {
+  const samples = []; let avcC = null, fail = null;
+  const enc = job.enc = new VideoEncoder({
+    output(chunk, meta) {
+      const d = meta?.decoderConfig?.description;
+      if (d) avcC = ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength).slice() : new Uint8Array(d).slice();
+      const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data); samples.push({data, key: chunk.type === 'key'});
+    },
+    error(e) { fail = e; }
+  });
+  enc.configure(config);
+  const frames = Math.round(reel.length / 1000 * FILM.fps), rest = () => new Promise(r => setTimeout(r));
+  for (let i = 0; i < frames; i++) {
+    if (fail) throw fail;
+    if (filming !== job) return null;
+    reel.draw(i * 1000 / FILM.fps);
+    const f = new VideoFrame(reel.canvas, {timestamp: Math.round(i * 1e6 / FILM.fps), duration: Math.round(1e6 / FILM.fps)});
+    enc.encode(f, {keyFrame: i % FILM.fps === 0}); f.close();
+    progress(i / frames);
+    do await rest(); while (enc.encodeQueueSize > 4 && !fail && filming === job);
+  }
+  await enc.flush(); if (fail) throw fail;
+  enc.close();
+  if (!avcC || samples.length !== frames) throw Error('encode');
+  return muxMP4(samples, avcC);
 }
 function makeFilm() {
   const {w, h} = FILM, P = trip.P, t = trip, layer = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -823,45 +907,64 @@ function makeFilm() {
   return {canvas: out, draw, length: FILM.run + FILM.hold};
 }
 let filming = null, film = null, filmUrl = '';
-function stopFilm() { const f = filming; filming = null; if (f) { cancelAnimationFrame(f.raf); if (f.rec.state !== 'inactive') f.rec.stop(); } }
-function startFilm() {
-  const type = filmType(), how = $('movieHow'), inKakao = /KAKAOTALK/i.test(navigator.userAgent);
-  if (!type) { makePicture(); openPicture('이 브라우저에서는 동영상을 만들 수 없어 이미지를 준비했습니다. 그림을 길게 눌러 저장하세요.'); return; }
-  setPlaying(false); stopFilm();
-  const reel = makeFilm(), chunks = [], stream = reel.canvas.captureStream(30);
-  const rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 4e6}), job = filming = {rec, raf: 0};
-  film = null; $('movieShare').hidden = $('movieSave').hidden = true; $('movieBar').hidden = false; $('movieBar').value = 0;
-  how.textContent = '만드는 중입니다. 15초쯤 이 화면을 켜 두세요.';
-  $('movieBox').replaceChildren(reel.canvas); if (!$('movie').open) $('movie').showModal();
-  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-  rec.onerror = () => { if (filming === job) { stopFilm(); how.textContent = '동영상을 만들지 못했습니다. 이미지로 저장해 주세요.'; } };
-  rec.onstop = () => {
-    stream.getTracks().forEach(t => t.stop());
-    if (!job.done) return; // 중간에 그만둔 경우
-    const mp4 = type.startsWith('video/mp4'), mime = mp4 ? 'video/mp4' : 'video/webm';
-    film = new File(chunks, `my-route-${trip.year}.${mp4 ? 'mp4' : 'webm'}`, {type: mime});
-    if (filmUrl) URL.revokeObjectURL(filmUrl);
-    filmUrl = URL.createObjectURL(film);
-    const v = document.createElement('video'); Object.assign(v, {src: filmUrl, controls: true, loop: true, muted: true, playsInline: true, autoplay: true});
-    $('movieBox').replaceChildren(v); $('movieBar').hidden = true;
-    $('movieShare').hidden = !canShare(film); $('movieSave').hidden = inKakao;
-    how.textContent = inKakao && !canShare(film) ? '완성됐습니다! 카카오톡 안에서는 저장할 수 없으니, 처음 화면의 \'크롬·사파리로 열기\'로 열어 다시 만들어 주세요.'
-      : mp4 ? '완성됐습니다!' : '완성됐습니다! 이 브라우저는 webm 형식으로만 만들 수 있어 카톡에서 재생되지 않을 수 있습니다.';
-  };
-  rec.start(1000);
-  const begin = performance.now();
-  const step = now => {
-    if (filming !== job) return;
-    const ms = Math.max(now - begin, 0); reel.draw(ms); $('movieBar').value = Math.min(ms / reel.length, 1);
-    if (ms < reel.length) job.raf = requestAnimationFrame(step); else { job.done = true; filming = null; rec.stop(); }
-  };
-  job.raf = requestAnimationFrame(step);
+function stopFilm() {
+  const f = filming; filming = null; if (!f) return;
+  cancelAnimationFrame(f.raf);
+  if (f.rec && f.rec.state !== 'inactive') f.rec.stop();
+  if (f.enc && f.enc.state !== 'closed') f.enc.close();
 }
-$('film').onclick = () => { try { startFilm(); } catch (e) { console.warn(e); stopFilm(); if ($('movie').open) $('movie').close(); say('동영상을 만들지 못했습니다. 이미지로 저장해 주세요.', true); } };
+function showFilm(parts, mime) {
+  const how = $('movieHow'), mp4 = mime === 'video/mp4', inKakao = /KAKAOTALK/i.test(navigator.userAgent);
+  film = new File(parts, `my-route-${trip.year}.${mp4 ? 'mp4' : 'webm'}`, {type: mime});
+  if (filmUrl) URL.revokeObjectURL(filmUrl);
+  filmUrl = URL.createObjectURL(film);
+  const v = document.createElement('video'); Object.assign(v, {src: filmUrl, controls: true, loop: true, muted: true, playsInline: true, autoplay: true});
+  v.setAttribute('controlslist', 'nodownload noplaybackrate'); v.disablePictureInPicture = true; // 저장은 아래 단추로만
+  $('movieBox').replaceChildren(v); $('movieBar').hidden = true;
+  $('movieShare').hidden = !canShare(film); $('movieSave').hidden = inKakao;
+  how.textContent = inKakao && !canShare(film) ? '완성됐습니다! 카카오톡 안에서는 저장할 수 없으니, 처음 화면의 \'크롬·사파리로 열기\'로 열어 다시 만들어 주세요.'
+    : mp4 ? '완성됐습니다! 아래 단추로 저장하세요.' : '완성됐습니다! 이 브라우저는 webm 형식으로만 만들 수 있어, 다른 앱에서 재생되지 않을 수 있습니다.';
+}
+function recordFilm(reel, type, job) {
+  return new Promise((ok, no) => {
+    const chunks = [], stream = reel.canvas.captureStream(FILM.fps), rec = job.rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 4e6});
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    rec.onerror = () => no(Error('record'));
+    rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); ok(job.done ? chunks : null); };
+    rec.start(1000);
+    const begin = performance.now(), step = now => {
+      if (filming !== job) return;
+      const ms = Math.max(now - begin, 0); reel.draw(ms); $('movieBar').value = Math.min(ms / reel.length, 1);
+      if (ms < reel.length) job.raf = requestAnimationFrame(step); else { job.done = true; rec.stop(); }
+    };
+    job.raf = requestAnimationFrame(step);
+  });
+}
+async function startFilm() {
+  setPlaying(false); stopFilm(); film = null;
+  const job = filming = {raf: 0}, how = $('movieHow'), type = recorderType();
+  $('movieShare').hidden = $('movieSave').hidden = true; $('movieBar').hidden = false; $('movieBar').value = 0;
+  how.textContent = '만드는 중입니다. 잠시 이 화면을 켜 두세요.';
+  let reel = makeFilm(); $('movieBox').replaceChildren(reel.canvas); if (!$('movie').open) $('movie').showModal();
+  const config = await h264Config(); if (filming !== job) return;
+  let parts = null, mime = 'video/mp4';
+  if (config) {
+    try { parts = await encodeFilm(reel, config, job, v => { $('movieBar').value = v; }); if (!parts) return; }
+    catch (e) { console.warn('encode', e); if (filming !== job) return; reel = makeFilm(); $('movieBox').replaceChildren(reel.canvas); }
+  }
+  if (!parts && type) { job.live = true; mime = type.split(';')[0]; parts = await recordFilm(reel, type, job); if (!parts) return; }
+  if (filming !== job) return;
+  filming = null;
+  if (parts) { showFilm(parts, mime); return; }
+  $('movie').close(); makePicture(); openPicture('이 브라우저에서는 동영상을 만들 수 없어 이미지를 준비했습니다. 그림을 길게 눌러 저장하세요.');
+}
+$('film').onclick = () => startFilm().catch(e => {
+  console.warn(e); stopFilm(); if ($('movie').open) $('movie').close(); say('동영상을 만들지 못했습니다. 이미지로 저장해 주세요.', true);
+});
 $('movieClose').onclick = () => $('movie').close();
 $('movie').addEventListener('close', () => { stopFilm(); $('movieBox').replaceChildren(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && filming) { stopFilm(); $('movieBar').hidden = true; $('movieHow').textContent = '화면을 벗어나 중단됐습니다. 닫고 다시 만들어 주세요.'; }
+  if (document.hidden && filming?.live) { stopFilm(); $('movieBar').hidden = true; $('movieHow').textContent = '화면을 벗어나 중단됐습니다. 닫고 다시 만들어 주세요.'; }
 });
 $('movieShare').onclick = async () => {
   try { await navigator.share({files: [film]}); }

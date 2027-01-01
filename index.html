@@ -39,6 +39,8 @@ button:disabled{opacity:.5;cursor:default}
 #msg.err{color:#8f1d0b;font-weight:600}
 #msg:empty{display:none}
 #kakao{display:grid;gap:8px;font-size:14px}
+.period{font-size:20px;font-weight:700;margin-bottom:8px;font-variant-numeric:tabular-nums}
+.period span{color:var(--line);margin:0 9px;font-weight:400}
 .total{font-size:60px;font-weight:800;line-height:1;letter-spacing:-.06em;font-variant-numeric:tabular-nums}
 .total small{font-size:22px;letter-spacing:-.02em;margin-left:5px}
 .sub{color:var(--soft);font-size:14px;margin-top:8px}
@@ -129,6 +131,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
     </div>
     <p id="msg" role="status"></p>
     <section id="stats" hidden>
+      <p class="period" id="period"></p>
       <p class="total"><span id="km">0</span><small>km</small></p>
       <p class="sub" id="compare"></p>
       <p class="sub">점선은 중간 기록이 없어 직선으로 이은 구간입니다.</p>
@@ -393,9 +396,26 @@ function build(year) {
   }
   let best = null;
   for (const [k, v] of days) if (!best || v > best[1]) best = [k, v];
-  const t = {year, P, total, seen, days: days.size, best, dist: days};
+  const t = {year, P, total, seen, days: days.size, best, dist: days, range: monthRange([...days.keys()])};
   t.review = makeReview(t, log);
   return t;
+}
+
+// 기록이 있는 기간: "09월 ~ 12월". 1월부터 12월까지 다 있으면 연도만 표시
+function monthRange(list) {
+  if (!list.length) return '';
+  let a = Infinity, b = -Infinity; for (const d of list) { a = Math.min(a, d); b = Math.max(b, d); }
+  const m = d => new Date(d * DAY).getUTCMonth() + 1, f = n => String(n).padStart(2, '0') + '월';
+  a = m(a); b = m(b);
+  return a === 1 && b === 12 ? '' : a === b ? f(a) : f(a) + ' ~ ' + f(b);
+}
+// 큰 연도 옆에 세로줄과 기간을 그림
+function drawPeriod(x, t, left, base, big, small, font) {
+  x.textAlign = 'left'; x.fillStyle = C.ink; x.font = font(800, big); x.fillText(t.year, left, base);
+  if (!t.range) return;
+  const at = left + x.measureText(t.year).width + small * .5;
+  x.fillRect(at, base - big * .7, Math.max(2, small * .07), big * .7);
+  x.font = font(700, small); x.fillText(t.range, at + small * .55, base - big * .08);
 }
 
 /* ---------- 한 줄 평 ---------- */
@@ -606,6 +626,8 @@ function show(year) {
   const any = trip.P.length > 0;
   for (const id of ['stats', 'review', 'facts', 'save', 'regionBox', 'player']) $(id).hidden = !any;
   if (!any) { trip = null; fit(); return false; }
+  $('period').textContent = trip.year;
+  if (trip.range) { const bar = document.createElement('span'); bar.textContent = '|'; $('period').append(bar, trip.range); }
   $('km').textContent = num(trip.total);
   const laps = trip.total / 325; // 서울~부산 직선거리
   $('compare').textContent = laps >= 1 ? `서울에서 부산까지 직선거리의 ${laps.toFixed(1)}배` : '';
@@ -711,10 +733,10 @@ function shareCanvas() {
   c.width = w * k; c.height = h * k; x.scale(k, k);
   const font = (wt, px) => `${wt} ${px}px Pretendard,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif`;
   x.fillStyle = C.sea; x.fillRect(0, 0, w, h);
-  const v = fitView(w, h, {x: 40, top: 60, bottom: 60}); v.ox += 110;
+  const v = fitView(w, h, {x: 40, top: 170, bottom: 50}); v.ox += 110;
   drawLand(x, v, trip.seen); drawRoute(x, v, trip.P, 0, trip.P.length, 2.4);
   x.fillStyle = C.ink; x.textBaseline = 'alphabetic';
-  x.font = font(800, 84); x.fillText(trip.year, 56, 124);
+  drawPeriod(x, trip, 56, 124, 84, 42, font);
   x.font = font(700, 36); x.fillText(isDemo ? '내가 다닌 길 (예시)' : '내가 다닌 길', 58, 176);
   x.font = font(800, 32); x.fillStyle = C.route; x.fillText(trip.review.title, 58, 236);
   if (trip.review.regular) { x.font = font(600, 28); x.fillStyle = C.ink; x.fillText(trip.review.regular + ' 단골', 58, 278); }
@@ -785,7 +807,7 @@ function makeFilm() {
     if (n > old) drawRoute(rx, view, P, old, n, 2.4);
     const p = P[Math.max(n - 1, 0)];
     x.drawImage(land, 0, 0); x.drawImage(road, 0, 0);
-    x.textAlign = 'left'; x.fillStyle = C.ink; x.font = font(800, 62); x.fillText(t.year, 40, 92);
+    drawPeriod(x, t, 40, 92, 62, 32, font);
     x.font = font(700, 30); x.fillText(isDemo ? '내가 다닌 길 (예시)' : '내가 다닌 길', 42, 136);
     if (u < 1) {
       x.beginPath(); x.arc(p.x * view.s + view.ox, p.y * view.s + view.oy, 9, 0, 7); x.fillStyle = C.route; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 3; x.stroke();

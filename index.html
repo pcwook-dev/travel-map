@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- connect-src 'none': 이 페이지는 어떤 서버에도 데이터를 보낼 수 없음 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'">
 <title>내가 다닌 길</title>
 <style>
 :root{
@@ -30,7 +30,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 .plain{background:none;border:0;padding:6px 0;text-decoration:underline;text-underline-offset:4px;color:var(--soft)}
 .plain:hover{color:var(--ink)}
 .second{width:100%;background:transparent;border:1px solid var(--ink);border-radius:8px;padding:10px;font-weight:600}
-.out{display:flex;gap:8px}
+.out{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.out .primary{grid-column:1/-1}
 .second:hover{background:var(--land)}
 button:disabled{opacity:.5;cursor:default}
 .actions{display:grid;gap:8px;justify-items:center}
@@ -70,6 +71,11 @@ dialog::backdrop{background:#17302f99}
 #steps .t{align-self:center}
 #steps .press{display:block;width:fit-content;max-width:100%;margin-top:8px;padding:9px 16px;border:2px solid var(--ink);border-radius:8px;background:#fff;font-size:22px;font-weight:800;line-height:1.35}
 #steps small{display:block;margin-top:8px;font-size:17px;color:var(--soft)}
+#movie{max-width:440px}
+#movieBar{width:100%;height:10px;margin-top:10px;accent-color:var(--route)}
+#movieBox{margin:12px 0}
+#movieBox canvas,#movieBox video{position:static;display:block;width:auto;height:auto;max-width:100%;max-height:56vh;margin:0 auto;border:1px solid var(--line)}
+#movie .second{margin-top:8px}
 #result{max-width:480px}
 #resultImg{display:block;width:100%;height:auto;margin:14px 0;border:1px solid var(--line);-webkit-touch-callout:default;user-select:auto}
 #result .second{margin-top:8px}
@@ -138,7 +144,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
       <div><dt>가장 많이 움직인 날</dt><dd id="best"></dd></div>
     </dl>
     <div id="save" class="out" hidden>
-      <button class="second" id="share">공유하기</button>
+      <button class="primary" id="film">동영상 만들기</button>
+      <button class="second" id="share">이미지 공유</button>
       <button class="second" id="download">이미지로 저장</button>
     </div>
     <section id="regionBox" hidden><h2>시도별 다녀온 시군구</h2><ul id="regions"></ul></section>
@@ -158,6 +165,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
     </div>
   </main>
 </div>
+<dialog id="movie" aria-labelledby="movieTitle">
+  <div class="gtop"><h2 id="movieTitle">동영상 만들기</h2><button id="movieClose">닫기</button></div>
+  <p id="movieHow" role="status"></p>
+  <progress id="movieBar" max="1" value="0" aria-label="진행률"></progress>
+  <div id="movieBox"></div>
+  <button class="primary" id="movieShare" hidden>공유하기</button>
+  <button class="second big" id="movieSave" hidden>동영상 저장</button>
+</dialog>
 <dialog id="result" aria-labelledby="resultTitle">
   <div class="gtop"><h2 id="resultTitle">이미지 저장</h2><button id="resultClose">닫기</button></div>
   <p id="resultHow"></p>
@@ -372,7 +387,7 @@ function build(year) {
       if (d > 5 && d / Math.max((p.t - last.t) / 36e5, 1e-6) > 1100) continue; // 튀는 좌표
       total += d; days.set(day, days.get(day) + d);
     }
-    const q = {t: p.t, lat: p.lat, lon: p.lon, x: mx(p.lon), y: my(p.lat), cut, jump: d > JUMP};
+    const q = {t: p.t, lat: p.lat, lon: p.lon, x: mx(p.lon), y: my(p.lat), cut, jump: d > JUMP, cum: total, here};
     if (here) seen.add(here);
     P.push(q); last = q; cut = false;
   }
@@ -743,6 +758,94 @@ $('resultFile').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 };
 $('resultClose').onclick = () => $('result').close();
+
+/* ---------- 동영상 ---------- */
+const FILM = {w: 720, h: 1280, run: 11000, hold: 2800};
+function filmType() {
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return null;
+  return ['video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1.4D401F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || null;
+}
+function makeFilm() {
+  const {w, h} = FILM, P = trip.P, t = trip, layer = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const view = fitView(w, h, {x: 26, top: 250, bottom: 190}), land = layer(), road = layer(), out = layer();
+  const lx = land.getContext('2d'), rx = road.getContext('2d'), x = out.getContext('2d');
+  lx.fillStyle = C.sea; lx.fillRect(0, 0, w, h); drawLand(lx, view, null);
+  const font = (wt, px) => `${wt} ${px}px Pretendard,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif`;
+  // 시간과 거리를 반씩 섞어 진행: 달은 고르게 넘어가고, 여행 구간은 눈에 보이게 천천히
+  const t0 = P[0].t, span = P.at(-1).t - t0 || 1, when = p => .5 * (p.t - t0) / span + .5 * p.cum / (t.total || 1);
+  const seen = new Set(); let n = 0;
+  const reach = r => {
+    if (!r || seen.has(r)) return; seen.add(r);
+    lx.beginPath(); for (const poly of r.polys) for (const ring of poly) trace(lx, view, ring);
+    lx.fillStyle = C.seen; lx.fill('evenodd'); lx.strokeStyle = C.prov; lx.lineWidth = .8; lx.stroke();
+  };
+  const draw = ms => {
+    const u = Math.min(ms / FILM.run, 1), old = n;
+    while (n < P.length && (u >= 1 || when(P[n]) <= u)) reach(P[n++].here);
+    if (n > old) drawRoute(rx, view, P, old, n, 2.4);
+    const p = P[Math.max(n - 1, 0)];
+    x.drawImage(land, 0, 0); x.drawImage(road, 0, 0);
+    x.textAlign = 'left'; x.fillStyle = C.ink; x.font = font(800, 62); x.fillText(t.year, 40, 92);
+    x.font = font(700, 30); x.fillText(isDemo ? '내가 다닌 길 (예시)' : '내가 다닌 길', 42, 136);
+    if (u < 1) {
+      x.beginPath(); x.arc(p.x * view.s + view.ox, p.y * view.s + view.oy, 9, 0, 7); x.fillStyle = C.route; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 3; x.stroke();
+      x.textAlign = 'right'; x.fillStyle = C.route; x.font = font(800, 76); x.fillText(kst(p.t).getUTCMonth() + 1 + '월', w - 40, 104);
+    } else {
+      x.fillStyle = C.route; x.font = font(800, 38); x.fillText(t.review.title, 42, 196);
+      if (t.review.regular) { x.fillStyle = C.ink; x.font = font(700, 30); x.fillText(t.review.regular + ' 단골', 42, 238); }
+    }
+    x.textAlign = 'right'; x.fillStyle = C.ink; x.font = font(800, 70); x.fillText(num(u < 1 ? p.cum : t.total) + 'km', w - 40, h - 84);
+    x.font = font(600, 28); x.fillStyle = C.soft; x.fillText(`시군구 ${seen.size}곳`, w - 42, h - 42);
+  };
+  draw(0);
+  return {canvas: out, draw, length: FILM.run + FILM.hold};
+}
+let filming = null, film = null, filmUrl = '';
+function stopFilm() { const f = filming; filming = null; if (f) { cancelAnimationFrame(f.raf); if (f.rec.state !== 'inactive') f.rec.stop(); } }
+function startFilm() {
+  const type = filmType(), how = $('movieHow'), inKakao = /KAKAOTALK/i.test(navigator.userAgent);
+  if (!type) { makePicture(); openPicture('이 브라우저에서는 동영상을 만들 수 없어 이미지를 준비했습니다. 그림을 길게 눌러 저장하세요.'); return; }
+  setPlaying(false); stopFilm();
+  const reel = makeFilm(), chunks = [], stream = reel.canvas.captureStream(30);
+  const rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 4e6}), job = filming = {rec, raf: 0};
+  film = null; $('movieShare').hidden = $('movieSave').hidden = true; $('movieBar').hidden = false; $('movieBar').value = 0;
+  how.textContent = '만드는 중입니다. 15초쯤 이 화면을 켜 두세요.';
+  $('movieBox').replaceChildren(reel.canvas); if (!$('movie').open) $('movie').showModal();
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  rec.onerror = () => { if (filming === job) { stopFilm(); how.textContent = '동영상을 만들지 못했습니다. 이미지로 저장해 주세요.'; } };
+  rec.onstop = () => {
+    stream.getTracks().forEach(t => t.stop());
+    if (!job.done) return; // 중간에 그만둔 경우
+    const mp4 = type.startsWith('video/mp4'), mime = mp4 ? 'video/mp4' : 'video/webm';
+    film = new File(chunks, `my-route-${trip.year}.${mp4 ? 'mp4' : 'webm'}`, {type: mime});
+    if (filmUrl) URL.revokeObjectURL(filmUrl);
+    filmUrl = URL.createObjectURL(film);
+    const v = document.createElement('video'); Object.assign(v, {src: filmUrl, controls: true, loop: true, muted: true, playsInline: true, autoplay: true});
+    $('movieBox').replaceChildren(v); $('movieBar').hidden = true;
+    $('movieShare').hidden = !canShare(film); $('movieSave').hidden = inKakao;
+    how.textContent = inKakao && !canShare(film) ? '완성됐습니다! 카카오톡 안에서는 저장할 수 없으니, 처음 화면의 \'크롬·사파리로 열기\'로 열어 다시 만들어 주세요.'
+      : mp4 ? '완성됐습니다!' : '완성됐습니다! 이 브라우저는 webm 형식으로만 만들 수 있어 카톡에서 재생되지 않을 수 있습니다.';
+  };
+  rec.start(1000);
+  const begin = performance.now();
+  const step = now => {
+    if (filming !== job) return;
+    const ms = Math.max(now - begin, 0); reel.draw(ms); $('movieBar').value = Math.min(ms / reel.length, 1);
+    if (ms < reel.length) job.raf = requestAnimationFrame(step); else { job.done = true; filming = null; rec.stop(); }
+  };
+  job.raf = requestAnimationFrame(step);
+}
+$('film').onclick = () => { try { startFilm(); } catch (e) { console.warn(e); stopFilm(); if ($('movie').open) $('movie').close(); say('동영상을 만들지 못했습니다. 이미지로 저장해 주세요.', true); } };
+$('movieClose').onclick = () => $('movie').close();
+$('movie').addEventListener('close', () => { stopFilm(); $('movieBox').replaceChildren(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && filming) { stopFilm(); $('movieBar').hidden = true; $('movieHow').textContent = '화면을 벗어나 중단됐습니다. 닫고 다시 만들어 주세요.'; }
+});
+$('movieShare').onclick = async () => {
+  try { await navigator.share({files: [film]}); }
+  catch (e) { if (e.name !== 'AbortError') $('movieHow').textContent = '바로 공유하지 못했습니다. 저장한 뒤 보내 주세요.'; }
+};
+$('movieSave').onclick = () => { const a = document.createElement('a'); a.href = filmUrl; a.download = film.name; document.body.append(a); a.click(); a.remove(); };
 
 /* ---------- 쉬운 안내 (메뉴 이름: 구글 지도 고객센터 '타임라인 데이터 내보내기') ---------- */
 const STEPS = {

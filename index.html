@@ -33,11 +33,11 @@ aside{background:var(--panel);border-right:1px solid var(--line);padding:28px 26
 .head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 h1{font-size:22px;font-weight:800;letter-spacing:-.04em}
 button,select{font:inherit;color:inherit;cursor:pointer}
-select{background:transparent;border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-weight:600}
+select{background:transparent;border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-height:44px;font-weight:600}
 button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .primary{width:100%;background:var(--route);color:#fff;border:0;border-radius:8px;padding:14px;font-size:18px;font-weight:700}
 .primary:hover{background:#a92410}
-.plain{background:none;border:0;padding:6px 0;text-decoration:underline;text-underline-offset:4px;color:var(--soft)}
+.plain{background:none;border:0;padding:6px 0;min-height:44px;text-decoration:underline;text-underline-offset:4px;color:var(--soft)}
 .plain:hover{color:var(--ink)}
 .second{width:100%;background:transparent;border:1px solid var(--ink);border-radius:8px;padding:10px;font-weight:600}
 .out{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -127,21 +127,22 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 .maptitle h2{font-size:32px;font-weight:800;letter-spacing:-.05em;line-height:1.25;margin:0}
 .maptitle p{font-size:17px;font-weight:600;color:var(--soft);margin-top:4px;font-variant-numeric:tabular-nums}
 .zoom{position:absolute;right:16px;top:16px;display:grid;background:var(--land);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.zoom button{min-width:44px;height:42px;background:none;border:0;font-size:20px;line-height:1}
+.zoom button{min-width:46px;height:46px;background:none;border:0;font-size:20px;line-height:1}
 .zoom button+button{border-top:1px solid var(--line)}
 .zoom button:last-child{font-size:13px;font-weight:600}
 .zoom button:hover{background:var(--panel)}
 .zoom button:focus-visible{outline-offset:-3px}
 #player{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:min(560px,calc(100% - 32px));
   background:var(--land);border:1px solid var(--line);border-radius:10px;padding:10px 16px 10px 10px;display:flex;align-items:center;gap:14px}
-#offer{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);width:min(400px,calc(100% - 32px));z-index:2;
+#offer{position:fixed;left:12px;bottom:12px;width:316px;z-index:2;
   background:var(--land);border:2px solid var(--ink);border-radius:10px;padding:18px}
+.asking aside{padding-bottom:210px} /* 안내에 가린 맨 아래 글도 더 내려 볼 수 있게 */
 #offer h2{font-size:22px;font-weight:800;letter-spacing:-.04em;line-height:1.3;margin-bottom:4px}
 #offer div{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:14px}
 #offer .second{width:auto;padding:10px 18px}
 #movieSent{font-size:16px;margin-top:10px;white-space:pre-line;user-select:text;overflow-wrap:anywhere}
 #movieSent:empty{display:none}
-#play{background:var(--ink);color:#fff;border:0;border-radius:6px;height:40px;min-width:72px;font-weight:600}
+#play{background:var(--ink);color:#fff;border:0;border-radius:6px;height:46px;min-width:72px;font-weight:600}
 #seek{flex:1;min-width:0;accent-color:var(--route);height:28px}
 #date{min-width:76px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
 #drop{position:fixed;inset:12px;border:4px dashed var(--route);border-radius:14px;background:#f3f7f4e6;
@@ -151,7 +152,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
   main{height:68vh;height:68dvh;order:-1;flex:none}
   aside{border-right:0;border-top:1px solid var(--line);padding:22px 20px;overflow:visible;flex:1}
   #player{bottom:12px}
-  #offer{bottom:84px}
+  #offer{left:0;right:0;bottom:0;width:auto;border-width:2px 0 0;border-radius:0;padding:16px 20px calc(16px + env(safe-area-inset-bottom))}
   .maptitle{left:16px;top:14px;max-width:calc(100% - 84px)}
   .maptitle h2{font-size:25px}
   .maptitle p{font-size:15px}
@@ -215,11 +216,6 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
     <div class="zoom">
       <button id="zin" aria-label="확대">+</button><button id="zout" aria-label="축소">−</button><button id="zfit">전체</button>
     </div>
-    <section id="offer" aria-labelledby="offerTitle" hidden>
-      <h2 id="offerTitle" role="status"></h2>
-      <p>저장하고 동료에게 공유해 보세요.</p>
-      <div><button class="primary" id="offerYes">동영상 만들기</button><button class="second" id="offerNo">나중에</button></div>
-    </section>
     <div id="player" hidden>
       <button id="play">재생</button>
       <input type="range" id="seek" min="0" max="1000" value="1000" aria-label="재생 위치">
@@ -227,6 +223,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
     </div>
   </main>
 </div>
+<section id="offer" aria-labelledby="offerTitle" hidden>
+  <h2 id="offerTitle" role="status"></h2>
+  <p>저장하고 동료에게 공유해 보세요.</p>
+  <div><button class="primary" id="offerYes">동영상 만들기</button><button class="second" id="offerNo">나중에</button></div>
+</section>
 <dialog id="visits" aria-labelledby="visitsTitle">
   <div class="gtop"><h2 id="visitsTitle">방문 수</h2><button id="visitClose">닫기</button></div>
   <p id="visitSay" role="status"></p>
@@ -680,9 +681,17 @@ $('zin').onclick = () => zoom(1.6); $('zout').onclick = () => zoom(1 / 1.6); $('
 
 /* ---------- 재생 ---------- */
 let playing = false, pos = 0, prev = 0;
-let offered = true; // 기록을 새로 가져올 때마다 한 번
-function offerFilm() { if (offered || !trip || isDemo) return; offered = true; $('offer').hidden = false; $('offerTitle').textContent = '동영상으로 저장할까요?'; }
-function setPlaying(on) { playing = on; if (on) $('offer').hidden = true; $('play').textContent = on ? '멈춤' : '재생'; if (on) { prev = performance.now(); requestAnimationFrame(tick); } }
+// 결과를 끝까지 내려 봤을 때만 저장을 권함. 대답하면 다음에 기록을 가져올 때까지 다시 묻지 않음
+let answered = true, armed = false; // armed: 결과 끝에서 벗어난 적이 있거나 지도 재생이 끝남
+function checkOffer() {
+  const end = $('regionBox').getBoundingClientRect().bottom <= innerHeight - 180; if (!end) armed = true;
+  const on = end && armed && !answered && !!trip && !isDemo && !document.querySelector('dialog[open]');
+  if (on === !$('offer').hidden) return;
+  $('offer').hidden = !on; document.body.classList.toggle('asking', on); $('offerTitle').textContent = on ? '동영상으로 저장할까요?' : '';
+}
+function answerOffer() { answered = true; checkOffer(); }
+addEventListener('scroll', checkOffer, {passive: true}); document.querySelector('aside').addEventListener('scroll', checkOffer, {passive: true});
+function setPlaying(on) { playing = on; $('play').textContent = on ? '멈춤' : '재생'; if (on) { prev = performance.now(); requestAnimationFrame(tick); } }
 function setPos(v) {
   pos = Math.min(Math.max(v, 0), 1); shown = Math.max(1, Math.round(pos * trip.P.length));
   $('seek').value = pos * 1000; paintRoute();
@@ -690,7 +699,7 @@ function setPos(v) {
 function tick(now) {
   if (!playing) return;
   setPos(pos + (now - prev) / 18000); prev = now;
-  if (pos >= 1) { setPlaying(false); setTimeout(() => { if (!playing && pos >= 1 && !document.querySelector('dialog[open]')) offerFilm(); }, 2000); } else requestAnimationFrame(tick); // 완성된 지도를 잠깐 보여준 뒤
+  if (pos >= 1) { setPlaying(false); armed = true; checkOffer(); } else requestAnimationFrame(tick);
 }
 $('play').onclick = () => { if (!playing && pos >= 1) setPos(0); setPlaying(!playing); };
 $('seek').oninput = e => { setPlaying(false); setPos(e.target.value / 1000); };
@@ -706,7 +715,7 @@ setMapTitle(2026); queueMicrotask(showDare);
 function say(text, err) { $('msg').textContent = text; $('msg').className = err ? 'err' : ''; }
 const provOf = r => r.code.slice(0, 2);
 function show(year) {
-  setPlaying(false); $('offer').hidden = true;
+  setPlaying(false);
   trip = build(year); shown = drawn = 0;
   const any = trip.P.length > 0;
   for (const id of ['stats', 'review', 'facts', 'save', 'regionBox', 'player']) $(id).hidden = !any;
@@ -829,7 +838,7 @@ function startQuiz() {
   ask(); $('quiz').showModal();
 }
 $('quizSkip').onclick = () => $('quiz').close();
-$('quiz').onclose = () => { if (trip && !matchMedia('(prefers-reduced-motion: reduce)').matches) { setPos(0); setPlaying(true); } else if (trip) { setPos(1); offerFilm(); } };
+$('quiz').onclose = () => { if (trip && !matchMedia('(prefers-reduced-motion: reduce)').matches) { setPos(0); setPlaying(true); } else if (trip) { setPos(1); armed = true; checkOffer(); } };
 
 function accept(pts, note) {
   pts.sort((a, b) => a.t - b.t); all = pts;
@@ -840,10 +849,9 @@ function accept(pts, note) {
   const year = count[2026] ? 2026 : years[0];
   $('year').replaceChildren(...years.map(y => new Option(y, y, false, y === year)));
   say((year === 2026 ? '' : `2026년 기록이 없어 ${year}년을 보여드립니다.`) + note);
-  offered = false; show(year);
+  answered = armed = false; show(year); checkOffer();
   if (!isDemo) startQuiz();
-  if (!playing && !$('quiz').open) offerFilm();
-  if (innerWidth <= 760) stage.scrollIntoView({behavior: 'smooth'});
+  if (innerWidth <= 760) stage.scrollIntoView({behavior: 'instant'});
 }
 $('year').onchange = e => { if (all.length) show(+e.target.value); };
 
@@ -1103,7 +1111,7 @@ function recordFilm(reel, type, job) {
   });
 }
 async function startFilm() {
-  setPlaying(false); stopFilm(); film = null; offered = true; $('offer').hidden = true;
+  setPlaying(false); stopFilm(); film = null; answerOffer();
   const job = filming = {raf: 0}, how = $('movieHow'), type = recorderType();
   $('movieShare').hidden = $('movieSave').hidden = $('movieLink').hidden = true; $('movieSent').textContent = ''; $('movieBar').hidden = false; $('movieBar').value = 0;
   how.textContent = '만드는 중입니다. 잠시 이 화면을 켜 두세요.';
@@ -1120,7 +1128,7 @@ async function startFilm() {
   if (parts) { showFilm(parts, mime); return; }
   $('movie').close(); makePicture(); openPicture('이 브라우저에서는 동영상을 만들 수 없어 이미지를 준비했습니다. 그림을 길게 눌러 저장하세요.');
 }
-$('offerNo').onclick = () => { $('offer').hidden = true; };
+$('offerNo').onclick = answerOffer;
 $('offerYes').onclick = () => $('film').click();
 $('film').onclick = () => startFilm().catch(e => {
   console.warn(e); stopFilm(); if ($('movie').open) $('movie').close(); say('동영상을 만들지 못했습니다. 이미지로 저장해 주세요.', true);

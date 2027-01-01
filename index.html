@@ -68,6 +68,27 @@ h2{font-size:15px;font-weight:700;margin-bottom:8px}
 #regions i{height:6px;background:#cbdad6;border-radius:3px;overflow:hidden}
 #regions b{display:block;height:100%;background:var(--route)}
 #regions span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--soft)}
+#stampList{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 8px;justify-items:center}
+#stampList button{width:92px;height:92px;padding:8px;border-radius:50%;background:none;border:2px dashed var(--line);color:var(--soft);font-size:15px;font-weight:600;line-height:1.25}
+#stampList .got{border:3px double var(--route);border-width:5px;color:var(--route);font-weight:800;background:var(--land)}
+#stampList .got:nth-child(odd){transform:rotate(-7deg)} #stampList .got:nth-child(3n+2){transform:rotate(5deg)}
+#stampList [aria-pressed=true]{outline:2px solid var(--ink);outline-offset:3px}
+#stampHow{margin-top:14px;min-height:3.1em;font-size:15px;color:var(--soft)}
+#dare{background:var(--ink);color:#fff;border-radius:10px;padding:18px}
+#dare h2{font-size:22px;font-weight:800;letter-spacing:-.04em;margin-bottom:6px}
+#dare table{width:100%;border-collapse:collapse;margin-top:10px;font-variant-numeric:tabular-nums}
+#dare th{text-align:left;font-weight:500} #dare td,#dare thead th+th{text-align:right;font-weight:700}
+#dare td,#dare th{padding:5px 0} #dare tbody tr{border-top:1px solid #ffffff33}
+#dareSent{font-size:14px;color:var(--soft);margin-top:8px;white-space:pre-line;user-select:text;overflow-wrap:anywhere}
+#dareSent:empty{display:none}
+#quiz{max-width:480px}
+#quizAsk{font-size:24px;font-weight:800;letter-spacing:-.03em;line-height:1.35;margin:4px 0 14px}
+#quizPick{display:grid;gap:10px}
+#quizPick button{min-height:60px;border:2px solid var(--line);border-radius:8px;background:none;font-size:20px;font-weight:700}
+#quizPick button:disabled{opacity:1}
+#quizPick .right{background:var(--ink);border-color:var(--ink);color:#fff}
+#quizPick .wrong{text-decoration:line-through;color:var(--soft)}
+#quizSay{min-height:3em;margin:14px 0 10px}
 .big{font-size:18px;padding:13px}
 dialog{width:min(560px,100%);max-width:none;max-height:100%;margin:auto;border:0;padding:22px 20px 32px;background:var(--land);color:var(--ink);font-size:20px;line-height:1.5}
 dialog::backdrop{background:#17302f99}
@@ -146,6 +167,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
       <button class="second" id="external">크롬·사파리로 열기</button>
     </div>
     <p id="msg" role="status"></p>
+    <section id="dare" hidden><h2 id="dareTitle"></h2><p id="dareText"></p><table id="dareTable" hidden></table></section>
     <section id="stats" hidden>
       <p class="period" id="period"></p>
       <p class="total"><span id="km">0</span><small>km</small></p>
@@ -155,6 +177,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
     <section id="review" hidden>
       <h2 id="reviewTitle"></h2>
       <div id="reviewText"></div>
+    </section>
+    <section id="stamps" hidden>
+      <h2 id="stampTitle"></h2>
+      <div id="stampList"></div>
+      <p id="stampHow" role="status"></p>
     </section>
     <dl id="facts" hidden>
       <div><dt>기록이 남은 시군구</dt><dd id="muni"></dd></div>
@@ -166,6 +193,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
       <button class="primary" id="film">동영상 만들기</button>
       <button class="second" id="share">이미지 공유</button>
       <button class="second" id="download">이미지로 저장</button>
+    </div>
+    <div id="dareBox" hidden>
+      <button class="second big" id="dareSend">친구에게 도전장 보내기</button>
+      <p class="sub">다녀온 곳의 이름은 빼고, 시군구 수와 거리, 기록된 날 수, 도장 수만 보냅니다.</p>
+      <p id="dareSent" role="status"></p>
     </div>
     <section id="regionBox" hidden><h2>시도별 다녀온 시군구</h2><ul id="regions"></ul></section>
     <p class="foot">위치 기록은 이 브라우저 안에서만 처리되고 전송되거나 저장되지 않습니다. </p>
@@ -185,6 +217,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
     </div>
   </main>
 </div>
+<dialog id="quiz" aria-labelledby="quizTitle">
+  <div class="gtop"><h2 id="quizTitle">기억 퀴즈</h2><button id="quizSkip">바로 결과 보기</button></div>
+  <p id="quizAsk"></p>
+  <div id="quizPick"></div>
+  <p id="quizSay" role="status"></p>
+  <button class="primary" id="quizNext" hidden></button>
+</dialog>
 <dialog id="movie" aria-labelledby="movieTitle">
   <div class="gtop"><h2 id="movieTitle">동영상 만들기</h2><button id="movieClose">닫기</button></div>
   <p id="movieHow" role="status"></p>
@@ -514,7 +553,7 @@ function makeReview(t, log) {
   if (t.days >= 30) out.push([`가장 바빴던 달은 ${m + 1}월. 한 달 동안 ${Math.round(month[m]).toLocaleString('ko-KR')}km를 움직였어요.`]);
   const been = new Set([...t.seen].map(r => r.code.slice(0, 2))), rest = Object.keys(PROV).filter(k => !been.has(k));
   out.push([rest.length ? `${PROV[rest[0]]}에는 아직 발자국이 없어요. ${t.year + 1}년에 한번 어떠세요?` : '게다가 전국 모든 시도에 발자국을 남기셨어요!']);
-  return {title, regular: regular?.name || null, lines: out, hidden: !!(home || work), home, work};
+  return {title, regular: regular?.name || null, places, month, lines: out, hidden: !!(home || work), home, work};
 }
 
 /* ---------- 그리기 ---------- */
@@ -641,20 +680,22 @@ function setMapTitle(year, sub) {
   $('mapTitle').textContent = `${gap === 0 ? '올해' : gap === 1 ? '지난해' : year + '년'} 내가 다녀온 길`;
   if (sub) $('mapSub').textContent = sub;
 }
-setMapTitle(2026);
+setMapTitle(2026); queueMicrotask(showDare);
 function say(text, err) { $('msg').textContent = text; $('msg').className = err ? 'err' : ''; }
 const provOf = r => r.code.slice(0, 2);
 function show(year) {
   setPlaying(false);
   trip = build(year); shown = drawn = 0;
   const any = trip.P.length > 0;
-  for (const id of ['stats', 'review', 'facts', 'save', 'regionBox', 'player']) $(id).hidden = !any;
+  for (const id of ['stats', 'review', 'stamps', 'facts', 'save', 'regionBox', 'player']) $(id).hidden = !any;
   // 결과를 먼저 보여주고, 가져오기 단추는 그 아래로
   $(any ? 'regionBox' : 'top-row').after($('actions'));
   $('import').textContent = any && !isDemo ? '다른 기록 가져오기' : '가져오기';
   $('import').className = any && !isDemo ? 'second big' : 'primary';
   document.querySelector('aside').scrollTop = 0;
-  if (!any) { trip = null; fit(); return false; }
+  $('dareBox').hidden = !any || isDemo; $('dareSent').textContent = '';
+  if (!any) { trip = null; showDare(); fit(); return false; }
+  showStamps(); showDare();
   setMapTitle(year, trip.range ? `${year} | ${trip.range}` : String(year));
   $('period').textContent = trip.year;
   if (trip.range) { const bar = document.createElement('span'); bar.textContent = '|'; $('period').append(bar, trip.range); }
@@ -684,6 +725,118 @@ function show(year) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) setPos(1); else { setPos(0); setPlaying(true); }
   return true;
 }
+/* ---------- 도장 ---------- */
+const sawName = (code, re) => t => [...t.seen].some(r => r.code.startsWith(code) && re.test(r.name));
+const STAMPS = [
+  ['제주 바람', '제주도에 가면 받습니다.', sawName('50', /./)],
+  ['동해 바다', '강원이나 경북의 동해안 시군에 가면 받습니다.', t => sawName('51', /^(고성군|속초시|양양군|강릉시|동해시|삼척시)$/)(t) || sawName('47', /^(울진군|영덕군|포항시.*|경주시|울릉군)$/)(t)],
+  ['섬 여행', '울릉, 옹진, 신안, 완도, 진도 중 한 곳에 가면 받습니다.', sawName('', /^(울릉군|옹진군|신안군|완도군|진도군)$/)],
+  ['땅끝 도착', '해남군에 가면 받습니다.', sawName('12', /^해남군$/)],
+  ['북쪽 끝', '강원 고성군이나 철원군에 가면 받습니다.', sawName('51', /^(고성군|철원군)$/)],
+  ['하루 400km', '하루에 400km 이상 움직이면 받습니다.', t => Math.round(t.best[1]) >= 400],
+  ['시군구 50곳', '시군구 50곳을 지나가면 받습니다.', t => t.seen.size >= 50],
+  ['시군구 100곳', '시군구 100곳을 지나가면 받습니다.', t => t.seen.size >= 100],
+  ['1만 km', '모두 합쳐 1만 km를 움직이면 받습니다.', t => Math.round(t.total) >= 1e4],
+  ['단골 손님', '집과 직장에서 떨어진 한 곳을 두 번 이상 찾아가면 받습니다.', t => !!t.review.regular],
+  ['방방곡곡', '전국 모든 시도를 지나가면 받습니다.', t => new Set([...t.seen].map(r => r.code.slice(0, 2))).size >= Object.keys(PROV).length],
+  ['기록 100일', '이동 기록이 100일 이상 있으면 받습니다.', t => t.days >= 100],
+];
+function showStamps() {
+  const list = STAMPS.map(([name, how, ok]) => ({name, how, got: ok(trip)})).sort((a, b) => b.got - a.got);
+  trip.stamps = list.filter(x => x.got).length;
+  $('stampTitle').textContent = `모은 도장 ${trip.stamps} / ${list.length}`;
+  $('stampHow').textContent = '도장을 누르면 받는 방법이 나옵니다.';
+  $('stampList').replaceChildren(...list.map(x => {
+    const b = document.createElement('button'); b.textContent = x.name; b.className = x.got ? 'got' : ''; b.setAttribute('aria-pressed', 'false');
+    b.setAttribute('aria-label', `${x.name}, ${x.got ? '받음' : '아직 못 받음'}`);
+    b.onclick = () => {
+      for (const o of $('stampList').children) o.setAttribute('aria-pressed', String(o === b));
+      $('stampHow').textContent = (x.got ? '받았어요! ' : '아직이에요. ') + x.how;
+    };
+    return b;
+  }));
+}
+
+/* ---------- 도전장: 주소의 # 뒤에 숫자 네 개만 담음(서버로 전송되지 않는 부분) ---------- */
+function readDare() {
+  const m = location.hash.match(/^#vs=(\d{1,3})\.(\d{1,6})\.(\d{1,3})\.(\d{1,2})$/); if (!m) return null;
+  const [muni, dist, days, stamps] = m.slice(1).map(Number);
+  return muni < 1 || muni > 256 || days < 1 || days > 366 || stamps > STAMPS.length ? null : {muni, dist, days, stamps};
+}
+function showDare() {
+  const f = readDare(), mine = trip && !isDemo; $('dare').hidden = !f; if (!f) return;
+  $('dareTable').hidden = !mine;
+  if (!mine) {
+    $('dareTitle').textContent = '친구가 도전장을 보냈어요';
+    $('dareText').textContent = `친구는 ${f.days}일 기록으로 시군구 ${f.muni}곳, ${num(f.dist)}km를 다녔고 도장 ${f.stamps}개를 모았어요. 내 기록을 가져와 겨뤄 보세요.`;
+    return;
+  }
+  const gap = trip.seen.size - f.muni;
+  $('dareTitle').textContent = gap > 0 ? `${gap}곳 차이로 이겼어요!` : gap < 0 ? `${-gap}곳 차이로 졌어요` : '비겼어요!';
+  $('dareText').textContent = gap > 0 ? '친구에게 도전장을 되돌려 보내 보세요.' : gap < 0 ? '다음 여행은 안 가본 곳으로 떠나 볼까요?' : '이렇게 똑같기도 쉽지 않은데요.';
+  const row = (tag, cells) => { const tr = document.createElement('tr'); cells.forEach((c, i) => { const e = document.createElement(i && tag === 'td' ? 'td' : 'th'); e.textContent = c; tr.append(e); }); return tr; };
+  const head = document.createElement('thead'), body = document.createElement('tbody');
+  head.append(row('th', ['', '나', '친구']));
+  body.append(row('td', ['시군구', trip.seen.size + '곳', f.muni + '곳']), row('td', ['거리', num(trip.total) + 'km', num(f.dist) + 'km']),
+    row('td', ['도장', trip.stamps + '개', f.stamps + '개']), row('td', ['기록된 날', trip.days + '일', f.days + '일']));
+  $('dareTable').replaceChildren(head, body);
+}
+addEventListener('hashchange', showDare);
+$('dareSend').onclick = async () => {
+  const url = `${location.origin}${location.pathname}#vs=${trip.seen.size}.${Math.round(trip.total)}.${trip.days}.${trip.stamps}`;
+  const text = `나는 ${trip.year}년 ${trip.days}일 기록으로 시군구 ${trip.seen.size}곳, ${num(trip.total)}km를 다녔어! 너는 몇 곳이나 가봤어?`, out = $('dareSent');
+  if (navigator.share) { try { await navigator.share({text, url}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text + '\n' + url); out.textContent = '도전장을 복사했습니다. 카카오톡 대화창에 붙여넣어 보내세요.'; }
+  catch { out.textContent = '아래 글을 길게 눌러 복사한 뒤 보내세요.\n' + text + '\n' + url; }
+};
+
+/* ---------- 퀴즈 ---------- */
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function makeQuiz(t) {
+  const out = [], unit = t.total >= 3000 ? 100 : t.total >= 300 ? 10 : 1, r = v => `약 ${num(Math.round(v / unit) * unit)}km`;
+  if (t.total >= 30) out.push({q: `${t.range ? t.range + ', ' : ''}모두 몇 km나 움직였을까요?`, a: r(t.total), no: shuffle([.3, .55, 1.7, 2.6]).slice(0, 3).map(k => r(t.total * k)), say: `정확히는 ${num(t.total)}km예요.`});
+  const {places, month, home, work} = t.review, top = places[0];
+  if (top && (!places[1] || places[1].days < top.days)) {
+    const skip = new Set([top.name, home, work]), pool = list => shuffle([...new Set(list.map(placeOf))].filter(n => !skip.has(n)));
+    const no = pool([...t.seen]).slice(0, 3); no.forEach(n => skip.add(n));
+    if (no.length < 3) no.push(...pool(geo.regions).slice(0, 3 - no.length));
+    out.push({q: (home || work ? '집과 직장 근처를 빼고, ' : '') + '가장 여러 날 머문 곳은 어디일까요?', a: top.name, no, say: `${top.days}일이나 계셨어요.`});
+  }
+  const on = month.map((v, i) => [i + 1, v]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
+  if (on.length >= 3 && Math.round(on[0][1]) > Math.round(on[1][1])) out.push({q: '가장 많이 돌아다닌 달은 언제일까요?', a: on[0][0] + '월', no: shuffle(on.slice(1)).slice(0, 3).map(x => x[0] + '월'), say: `그달에만 ${num(on[0][1])}km를 움직였어요.`});
+  return out;
+}
+function startQuiz() {
+  const list = trip ? makeQuiz(trip) : []; if (!list.length) return;
+  setPlaying(false); setPos(0); // 지도는 퀴즈가 끝난 뒤 처음부터 재생
+  let at = 0, hit = 0;
+  const ask = () => {
+    const x = list[at]; $('quizTitle').textContent = `기억 퀴즈 ${at + 1}/${list.length}`;
+    $('quizAsk').textContent = x.q; $('quizSay').textContent = ''; $('quizNext').hidden = true; $('quizPick').hidden = false;
+    $('quizPick').replaceChildren(...shuffle([x.a, ...x.no]).map(c => {
+      const b = document.createElement('button'); b.textContent = c;
+      b.onclick = () => {
+        const ok = c === x.a; if (ok) hit++;
+        for (const o of $('quizPick').children) { o.disabled = true; if (o.textContent === x.a) o.className = 'right'; else if (o === b) o.className = 'wrong'; }
+        $('quizSay').textContent = (ok ? '맞았어요! ' : `아쉬워요, 정답은 ${x.a}. `) + x.say;
+        $('quizNext').textContent = at + 1 < list.length ? '다음 문제' : '내 점수 보기'; $('quizNext').hidden = false; $('quizNext').focus();
+      };
+      return b;
+    }));
+  };
+  $('quizNext').onclick = () => {
+    if (at >= list.length) { $('quiz').close(); return; }
+    if (++at < list.length) { ask(); return; }
+    $('quizTitle').textContent = '퀴즈 끝!'; $('quizPick').hidden = true;
+    $('quizAsk').textContent = `${list.length}문제 중 ${hit}개를 맞혔어요`;
+    $('quizSay').textContent = hit === list.length ? '기억력이 대단하시네요. 여행 일기를 따로 쓰시는 건 아니죠?' : hit ? '꽤 기억하고 계시네요. 나머지는 지도가 알려 드릴게요.' : '괜찮아요. 잊어버린 길까지 지도가 다 기억하고 있어요.';
+    $('quizNext').textContent = '지도에서 결과 보기';
+  };
+  ask(); $('quiz').showModal();
+}
+$('quizSkip').onclick = () => $('quiz').close();
+$('quiz').onclose = () => { if (trip && !matchMedia('(prefers-reduced-motion: reduce)').matches) { setPos(0); setPlaying(true); } else if (trip) setPos(1); };
+
 function accept(pts, note) {
   pts.sort((a, b) => a.t - b.t); all = pts;
   const count = {};
@@ -694,6 +847,7 @@ function accept(pts, note) {
   $('year').replaceChildren(...years.map(y => new Option(y, y, false, y === year)));
   say((year === 2026 ? '' : `2026년 기록이 없어 ${year}년을 보여드립니다.`) + note);
   show(year);
+  if (!isDemo) startQuiz();
   if (innerWidth <= 760) stage.scrollIntoView({behavior: 'smooth'});
 }
 $('year').onchange = e => { if (all.length) show(+e.target.value); };

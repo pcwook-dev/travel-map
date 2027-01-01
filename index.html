@@ -68,12 +68,6 @@ h2{font-size:15px;font-weight:700;margin-bottom:8px}
 #regions i{height:6px;background:#cbdad6;border-radius:3px;overflow:hidden}
 #regions b{display:block;height:100%;background:var(--route)}
 #regions span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--soft)}
-#stampList{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 8px;justify-items:center}
-#stampList button{width:92px;height:92px;padding:8px;border-radius:50%;background:none;border:2px dashed var(--line);color:var(--soft);font-size:15px;font-weight:600;line-height:1.25}
-#stampList .got{border:3px double var(--route);border-width:5px;color:var(--route);font-weight:800;background:var(--land)}
-#stampList .got:nth-child(odd){transform:rotate(-7deg)} #stampList .got:nth-child(3n+2){transform:rotate(5deg)}
-#stampList [aria-pressed=true]{outline:2px solid var(--ink);outline-offset:3px}
-#stampHow{margin-top:14px;min-height:3.1em;font-size:15px;color:var(--soft)}
 #dare{background:var(--ink);color:#fff;border-radius:10px;padding:18px}
 #dare h2{font-size:22px;font-weight:800;letter-spacing:-.04em;margin-bottom:6px}
 #dare table{width:100%;border-collapse:collapse;margin-top:10px;font-variant-numeric:tabular-nums}
@@ -193,11 +187,6 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
       <h2 id="reviewTitle"></h2>
       <div id="reviewText"></div>
     </section>
-    <section id="stamps" hidden>
-      <h2 id="stampTitle"></h2>
-      <div id="stampList"></div>
-      <p id="stampHow" role="status"></p>
-    </section>
     <dl id="facts" hidden>
       <div><dt>기록이 남은 시군구</dt><dd id="muni"></dd></div>
       <div><dt>기록이 남은 시도</dt><dd id="prov"></dd></div>
@@ -211,7 +200,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
     </div>
     <div id="dareBox" hidden>
       <button class="second big" id="dareSend">친구에게 도전장 보내기</button>
-      <p class="sub">다녀온 곳의 이름은 빼고, 시군구 수와 거리, 기록된 날 수, 도장 수만 보냅니다.</p>
+      <p class="sub">다녀온 곳의 이름은 빼고, 시군구 수와 거리, 기록된 날 수만 보냅니다.</p>
       <p id="dareSent" role="status"></p>
     </div>
     <section id="regionBox" hidden><h2>시도별 다녀온 시군구</h2><ul id="regions"></ul></section>
@@ -720,7 +709,7 @@ function show(year) {
   setPlaying(false); $('offer').hidden = true;
   trip = build(year); shown = drawn = 0;
   const any = trip.P.length > 0;
-  for (const id of ['stats', 'review', 'stamps', 'facts', 'save', 'regionBox', 'player']) $(id).hidden = !any;
+  for (const id of ['stats', 'review', 'facts', 'save', 'regionBox', 'player']) $(id).hidden = !any;
   // 결과를 먼저 보여주고, 가져오기 단추는 그 아래로
   $(any ? 'regionBox' : 'top-row').after($('actions'));
   $('import').textContent = any && !isDemo ? '다른 기록 가져오기' : '가져오기';
@@ -728,7 +717,7 @@ function show(year) {
   document.querySelector('aside').scrollTop = 0;
   $('dareBox').hidden = !any || isDemo; $('dareSent').textContent = '';
   if (!any) { trip = null; showDare(); fit(); return false; }
-  showStamps(); showDare();
+  showDare();
   setMapTitle(year, trip.range ? `${year} | ${trip.range}` : String(year));
   $('period').textContent = trip.year;
   if (trip.range) { const bar = document.createElement('span'); bar.textContent = '|'; $('period').append(bar, trip.range); }
@@ -758,50 +747,18 @@ function show(year) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) setPos(1); else { setPos(0); setPlaying(true); }
   return true;
 }
-/* ---------- 도장 ---------- */
-const sawName = (code, re) => t => [...t.seen].some(r => r.code.startsWith(code) && re.test(r.name));
-const STAMPS = [
-  ['제주 바람', '제주도에 가면 받습니다.', sawName('50', /./)],
-  ['동해 바다', '강원이나 경북의 동해안 시군에 가면 받습니다.', t => sawName('51', /^(고성군|속초시|양양군|강릉시|동해시|삼척시)$/)(t) || sawName('47', /^(울진군|영덕군|포항시.*|경주시|울릉군)$/)(t)],
-  ['섬 여행', '울릉, 옹진, 신안, 완도, 진도 중 한 곳에 가면 받습니다.', sawName('', /^(울릉군|옹진군|신안군|완도군|진도군)$/)],
-  ['땅끝 도착', '해남군에 가면 받습니다.', sawName('12', /^해남군$/)],
-  ['북쪽 끝', '강원 고성군이나 철원군에 가면 받습니다.', sawName('51', /^(고성군|철원군)$/)],
-  ['하루 400km', '하루에 400km 이상 움직이면 받습니다.', t => Math.round(t.best[1]) >= 400],
-  ['시군구 50곳', '시군구 50곳을 지나가면 받습니다.', t => t.seen.size >= 50],
-  ['시군구 100곳', '시군구 100곳을 지나가면 받습니다.', t => t.seen.size >= 100],
-  ['1만 km', '모두 합쳐 1만 km를 움직이면 받습니다.', t => Math.round(t.total) >= 1e4],
-  ['단골 손님', '집과 직장에서 떨어진 한 곳을 두 번 이상 찾아가면 받습니다.', t => !!t.review.regular],
-  ['방방곡곡', '전국 모든 시도를 지나가면 받습니다.', t => new Set([...t.seen].map(r => r.code.slice(0, 2))).size >= Object.keys(PROV).length],
-  ['기록 100일', '이동 기록이 100일 이상 있으면 받습니다.', t => t.days >= 100],
-];
-function showStamps() {
-  const list = STAMPS.map(([name, how, ok]) => ({name, how, got: ok(trip)})).sort((a, b) => b.got - a.got);
-  trip.stamps = list.filter(x => x.got).length;
-  $('stampTitle').textContent = `모은 도장 ${trip.stamps} / ${list.length}`;
-  $('stampHow').textContent = '도장을 누르면 받는 방법이 나옵니다.';
-  $('stampList').replaceChildren(...list.map(x => {
-    const b = document.createElement('button'); b.textContent = x.name; b.className = x.got ? 'got' : ''; b.setAttribute('aria-pressed', 'false');
-    b.setAttribute('aria-label', `${x.name}, ${x.got ? '받음' : '아직 못 받음'}`);
-    b.onclick = () => {
-      for (const o of $('stampList').children) o.setAttribute('aria-pressed', String(o === b));
-      $('stampHow').textContent = (x.got ? '받았어요! ' : '아직이에요. ') + x.how;
-    };
-    return b;
-  }));
-}
-
-/* ---------- 도전장: 주소의 # 뒤에 숫자 네 개만 담음(서버로 전송되지 않는 부분) ---------- */
+/* ---------- 도전장: 주소의 # 뒤에 숫자 세 개만 담음(서버로 전송되지 않는 부분). 예전 링크는 네 번째 숫자가 더 있어 무시함 ---------- */
 function readDare() {
-  const m = location.hash.match(/^#vs=(\d{1,3})\.(\d{1,6})\.(\d{1,3})\.(\d{1,2})$/); if (!m) return null;
-  const [muni, dist, days, stamps] = m.slice(1).map(Number);
-  return muni < 1 || muni > 256 || days < 1 || days > 366 || stamps > STAMPS.length ? null : {muni, dist, days, stamps};
+  const m = location.hash.match(/^#vs=(\d{1,3})\.(\d{1,6})\.(\d{1,3})(?:\.\d{1,2})?$/); if (!m) return null;
+  const [muni, dist, days] = m.slice(1, 4).map(Number);
+  return muni < 1 || muni > 256 || days < 1 || days > 366 ? null : {muni, dist, days};
 }
 function showDare() {
   const f = readDare(), mine = trip && !isDemo; $('dare').hidden = !f; if (!f) return;
   $('dareTable').hidden = !mine;
   if (!mine) {
     $('dareTitle').textContent = '친구가 도전장을 보냈어요';
-    $('dareText').textContent = `친구는 ${f.days}일 기록으로 시군구 ${f.muni}곳, ${num(f.dist)}km를 다녔고 도장 ${f.stamps}개를 모았어요. 내 기록을 가져와 겨뤄 보세요.`;
+    $('dareText').textContent = `친구는 ${f.days}일 기록으로 시군구 ${f.muni}곳, ${num(f.dist)}km를 다녔어요. 내 기록을 가져와 겨뤄 보세요.`;
     return;
   }
   const gap = trip.seen.size - f.muni;
@@ -811,12 +768,12 @@ function showDare() {
   const head = document.createElement('thead'), body = document.createElement('tbody');
   head.append(row('th', ['', '나', '친구']));
   body.append(row('td', ['시군구', trip.seen.size + '곳', f.muni + '곳']), row('td', ['거리', num(trip.total) + 'km', num(f.dist) + 'km']),
-    row('td', ['도장', trip.stamps + '개', f.stamps + '개']), row('td', ['기록된 날', trip.days + '일', f.days + '일']));
+    row('td', ['기록된 날', trip.days + '일', f.days + '일']));
   $('dareTable').replaceChildren(head, body);
 }
 addEventListener('hashchange', showDare);
 $('dareSend').onclick = async () => {
-  const url = `${location.origin}${location.pathname}#vs=${trip.seen.size}.${Math.round(trip.total)}.${trip.days}.${trip.stamps}`;
+  const url = `${location.origin}${location.pathname}#vs=${trip.seen.size}.${Math.round(trip.total)}.${trip.days}`;
   const text = `나는 ${trip.year}년 ${trip.days}일 기록으로 시군구 ${trip.seen.size}곳, ${num(trip.total)}km를 다녔어! 너는 몇 곳이나 가봤어?`, out = $('dareSent');
   sendLink(text, url, out, '도전장을');
 };

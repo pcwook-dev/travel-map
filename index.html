@@ -140,6 +140,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 .zoom button:focus-visible{outline-offset:-3px}
 #player{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:min(560px,calc(100% - 32px));
   background:var(--land);border:1px solid var(--line);border-radius:10px;padding:10px 16px 10px 10px;display:flex;align-items:center;gap:14px}
+#offer{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);width:min(400px,calc(100% - 32px));z-index:2;
+  background:var(--land);border:2px solid var(--ink);border-radius:10px;padding:18px}
+#offer h2{font-size:22px;font-weight:800;letter-spacing:-.04em;line-height:1.3;margin-bottom:4px}
+#offer div{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:14px}
+#offer .second{width:auto;padding:10px 18px}
+#movieSent{font-size:16px;margin-top:10px;white-space:pre-line;user-select:text;overflow-wrap:anywhere}
+#movieSent:empty{display:none}
 #play{background:var(--ink);color:#fff;border:0;border-radius:6px;height:40px;min-width:72px;font-weight:600}
 #seek{flex:1;min-width:0;accent-color:var(--route);height:28px}
 #date{min-width:76px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
@@ -150,6 +157,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
   main{height:68vh;height:68dvh;order:-1;flex:none}
   aside{border-right:0;border-top:1px solid var(--line);padding:22px 20px;overflow:visible;flex:1}
   #player{bottom:12px}
+  #offer{bottom:84px}
   .maptitle{left:16px;top:14px;max-width:calc(100% - 84px)}
   .maptitle h2{font-size:25px}
   .maptitle p{font-size:15px}
@@ -218,6 +226,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
     <div class="zoom">
       <button id="zin" aria-label="확대">+</button><button id="zout" aria-label="축소">−</button><button id="zfit">전체</button>
     </div>
+    <section id="offer" aria-labelledby="offerTitle" hidden>
+      <h2 id="offerTitle" role="status"></h2>
+      <p>저장하고 동료에게 공유해 보세요.</p>
+      <div><button class="primary" id="offerYes">동영상 만들기</button><button class="second" id="offerNo">나중에</button></div>
+    </section>
     <div id="player" hidden>
       <button id="play">재생</button>
       <input type="range" id="seek" min="0" max="1000" value="1000" aria-label="재생 위치">
@@ -247,6 +260,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
   <div id="movieBox"></div>
   <button class="primary" id="movieShare" hidden>공유하기</button>
   <button class="second big" id="movieSave" hidden>동영상 저장</button>
+  <button class="second big" id="movieLink" hidden>이 앱 링크도 보내기</button>
+  <p id="movieSent" role="status"></p>
 </dialog>
 <dialog id="result" aria-labelledby="resultTitle">
   <div class="gtop"><h2 id="resultTitle">이미지 저장</h2><button id="resultClose">닫기</button></div>
@@ -676,7 +691,9 @@ $('zin').onclick = () => zoom(1.6); $('zout').onclick = () => zoom(1 / 1.6); $('
 
 /* ---------- 재생 ---------- */
 let playing = false, pos = 0, prev = 0;
-function setPlaying(on) { playing = on; $('play').textContent = on ? '멈춤' : '재생'; if (on) { prev = performance.now(); requestAnimationFrame(tick); } }
+let offered = true; // 기록을 새로 가져올 때마다 한 번
+function offerFilm() { if (offered || !trip || isDemo) return; offered = true; $('offer').hidden = false; $('offerTitle').textContent = '동영상으로 저장할까요?'; }
+function setPlaying(on) { playing = on; if (on) $('offer').hidden = true; $('play').textContent = on ? '멈춤' : '재생'; if (on) { prev = performance.now(); requestAnimationFrame(tick); } }
 function setPos(v) {
   pos = Math.min(Math.max(v, 0), 1); shown = Math.max(1, Math.round(pos * trip.P.length));
   $('seek').value = pos * 1000; paintRoute();
@@ -684,7 +701,7 @@ function setPos(v) {
 function tick(now) {
   if (!playing) return;
   setPos(pos + (now - prev) / 18000); prev = now;
-  if (pos >= 1) setPlaying(false); else requestAnimationFrame(tick);
+  if (pos >= 1) { setPlaying(false); setTimeout(() => { if (!playing && pos >= 1 && !document.querySelector('dialog[open]')) offerFilm(); }, 2000); } else requestAnimationFrame(tick); // 완성된 지도를 잠깐 보여준 뒤
 }
 $('play').onclick = () => { if (!playing && pos >= 1) setPos(0); setPlaying(!playing); };
 $('seek').oninput = e => { setPlaying(false); setPos(e.target.value / 1000); };
@@ -700,7 +717,7 @@ setMapTitle(2026); queueMicrotask(showDare);
 function say(text, err) { $('msg').textContent = text; $('msg').className = err ? 'err' : ''; }
 const provOf = r => r.code.slice(0, 2);
 function show(year) {
-  setPlaying(false);
+  setPlaying(false); $('offer').hidden = true;
   trip = build(year); shown = drawn = 0;
   const any = trip.P.length > 0;
   for (const id of ['stats', 'review', 'stamps', 'facts', 'save', 'regionBox', 'player']) $(id).hidden = !any;
@@ -801,10 +818,14 @@ addEventListener('hashchange', showDare);
 $('dareSend').onclick = async () => {
   const url = `${location.origin}${location.pathname}#vs=${trip.seen.size}.${Math.round(trip.total)}.${trip.days}.${trip.stamps}`;
   const text = `나는 ${trip.year}년 ${trip.days}일 기록으로 시군구 ${trip.seen.size}곳, ${num(trip.total)}km를 다녔어! 너는 몇 곳이나 가봤어?`, out = $('dareSent');
-  if (navigator.share) { try { await navigator.share({text, url}); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  try { await navigator.clipboard.writeText(text + '\n' + url); out.textContent = '도전장을 복사했습니다. 카카오톡 대화창에 붙여넣어 보내세요.'; }
-  catch { out.textContent = '아래 글을 길게 눌러 복사한 뒤 보내세요.\n' + text + '\n' + url; }
+  sendLink(text, url, out, '도전장을');
 };
+async function sendLink(text, url, out, what) {
+  if (navigator.share) { try { await navigator.share({text, url}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text + '\n' + url); out.textContent = what + ' 복사했습니다. 카카오톡 대화창에 붙여넣어 보내세요.'; }
+  catch { out.textContent = '아래 글을 길게 눌러 복사한 뒤 보내세요.\n' + text + '\n' + url; }
+}
+const ADDRESS = 'pcwook-dev.github.io/travel-map';
 
 /* ---------- 퀴즈 ---------- */
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -851,7 +872,7 @@ function startQuiz() {
   ask(); $('quiz').showModal();
 }
 $('quizSkip').onclick = () => $('quiz').close();
-$('quiz').onclose = () => { if (trip && !matchMedia('(prefers-reduced-motion: reduce)').matches) { setPos(0); setPlaying(true); } else if (trip) setPos(1); };
+$('quiz').onclose = () => { if (trip && !matchMedia('(prefers-reduced-motion: reduce)').matches) { setPos(0); setPlaying(true); } else if (trip) { setPos(1); offerFilm(); } };
 
 function accept(pts, note) {
   pts.sort((a, b) => a.t - b.t); all = pts;
@@ -862,8 +883,9 @@ function accept(pts, note) {
   const year = count[2026] ? 2026 : years[0];
   $('year').replaceChildren(...years.map(y => new Option(y, y, false, y === year)));
   say((year === 2026 ? '' : `2026년 기록이 없어 ${year}년을 보여드립니다.`) + note);
-  show(year);
+  offered = false; show(year);
   if (!isDemo) startQuiz();
+  if (!playing && !$('quiz').open) offerFilm();
   if (innerWidth <= 760) stage.scrollIntoView({behavior: 'smooth'});
 }
 $('year').onchange = e => { if (all.length) show(+e.target.value); };
@@ -933,7 +955,7 @@ function shareCanvas() {
   c.width = w * k; c.height = h * k; x.scale(k, k);
   const font = (wt, px) => `${wt} ${px}px Pretendard,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif`;
   x.fillStyle = C.sea; x.fillRect(0, 0, w, h);
-  const v = fitView(w, h, {x: 40, top: 170, bottom: 50}); v.ox += 110;
+  const v = fitView(w, h, {x: 40, top: 170, bottom: 110}); v.ox += 110;
   drawLand(x, v, trip.seen); drawRoute(x, v, trip.P, 0, trip.P.length, 2.4);
   x.fillStyle = C.ink; x.textBaseline = 'alphabetic';
   drawPeriod(x, trip, 56, 124, 84, 42, font);
@@ -943,6 +965,7 @@ function shareCanvas() {
   x.fillStyle = C.ink; x.textAlign = 'right';
   x.font = font(800, 76); x.fillText(num(trip.total) + 'km', w - 56, h - 110);
   x.font = font(600, 30); x.fillStyle = C.soft; x.fillText(`시군구 ${trip.seen.size}곳`, w - 58, h - 62);
+  x.textAlign = 'left'; x.fillStyle = C.ink; x.font = font(600, 28); x.fillText('나도 만들어 보기  ' + ADDRESS, 58, h - 44);
   return c;
 }
 // 카톡 등 앱 안의 브라우저는 blob 다운로드를 막으므로, 길게 눌러 저장할 수 있게 그림을 직접 보여줌
@@ -1082,6 +1105,8 @@ function makeFilm() {
     }
     x.textAlign = 'right'; x.fillStyle = C.ink; x.font = font(800, 70); x.fillText(num(u < 1 ? p.cum : t.total) + 'km', w - 40, h - 84);
     x.font = font(600, 28); x.fillStyle = C.soft; x.fillText(`시군구 ${seen.size}곳`, w - 42, h - 42);
+    x.textAlign = 'left'; x.font = font(700, 26); x.fillStyle = C.ink; x.fillText('나도 만들어 보기', 42, h - 80);
+    x.font = font(600, 23); x.fillText(ADDRESS, 42, h - 44);
   };
   draw(0);
   return {canvas: out, draw, length: FILM.run + FILM.hold};
@@ -1101,9 +1126,9 @@ function showFilm(parts, mime) {
   const v = document.createElement('video'); Object.assign(v, {src: filmUrl, controls: true, loop: true, muted: true, playsInline: true, autoplay: true});
   v.setAttribute('controlslist', 'nodownload noplaybackrate'); v.disablePictureInPicture = true; // 저장은 아래 단추로만
   $('movieBox').replaceChildren(v); $('movieBar').hidden = true;
-  $('movieShare').hidden = !canShare(film); $('movieSave').hidden = inKakao;
+  $('movieShare').hidden = !canShare(film); $('movieSave').hidden = inKakao; $('movieLink').hidden = false;
   how.textContent = inKakao && !canShare(film) ? '완성됐습니다! 카카오톡 안에서는 저장할 수 없으니, 처음 화면의 \'크롬·사파리로 열기\'로 열어 다시 만들어 주세요.'
-    : mp4 ? '완성됐습니다! 아래 단추로 저장하세요.' : '완성됐습니다! 이 브라우저는 webm 형식으로만 만들 수 있어, 다른 앱에서 재생되지 않을 수 있습니다.';
+    : mp4 ? '완성됐습니다! 저장하고 동료에게 공유해 보세요.' : '완성됐습니다! 이 브라우저는 webm 형식으로만 만들 수 있어, 다른 앱에서 재생되지 않을 수 있습니다.';
 }
 function recordFilm(reel, type, job) {
   return new Promise((ok, no) => {
@@ -1121,9 +1146,9 @@ function recordFilm(reel, type, job) {
   });
 }
 async function startFilm() {
-  setPlaying(false); stopFilm(); film = null;
+  setPlaying(false); stopFilm(); film = null; offered = true; $('offer').hidden = true;
   const job = filming = {raf: 0}, how = $('movieHow'), type = recorderType();
-  $('movieShare').hidden = $('movieSave').hidden = true; $('movieBar').hidden = false; $('movieBar').value = 0;
+  $('movieShare').hidden = $('movieSave').hidden = $('movieLink').hidden = true; $('movieSent').textContent = ''; $('movieBar').hidden = false; $('movieBar').value = 0;
   how.textContent = '만드는 중입니다. 잠시 이 화면을 켜 두세요.';
   let reel = makeFilm(); $('movieBox').replaceChildren(reel.canvas); if (!$('movie').open) $('movie').showModal();
   const config = await h264Config(); if (filming !== job) return;
@@ -1138,6 +1163,8 @@ async function startFilm() {
   if (parts) { showFilm(parts, mime); return; }
   $('movie').close(); makePicture(); openPicture('이 브라우저에서는 동영상을 만들 수 없어 이미지를 준비했습니다. 그림을 길게 눌러 저장하세요.');
 }
+$('offerNo').onclick = () => { $('offer').hidden = true; };
+$('offerYes').onclick = () => $('film').click();
 $('film').onclick = () => startFilm().catch(e => {
   console.warn(e); stopFilm(); if ($('movie').open) $('movie').close(); say('동영상을 만들지 못했습니다. 이미지로 저장해 주세요.', true);
 });
@@ -1150,6 +1177,7 @@ $('movieShare').onclick = async () => {
   try { await navigator.share({files: [film]}); }
   catch (e) { if (e.name !== 'AbortError') $('movieHow').textContent = '바로 공유하지 못했습니다. 저장한 뒤 보내 주세요.'; }
 };
+$('movieLink').onclick = () => sendLink('내가 다닌 길을 지도와 동영상으로 보여 주는 앱이에요. 한번 만들어 보세요!', `https://${ADDRESS}/`, $('movieSent'), '링크를');
 $('movieSave').onclick = () => { const a = document.createElement('a'); a.href = filmUrl; a.download = film.name; document.body.append(a); a.click(); a.remove(); };
 
 /* ---------- 쉬운 안내 (메뉴 이름: 구글 지도 고객센터 '타임라인 데이터 내보내기') ---------- */

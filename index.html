@@ -50,10 +50,24 @@ h2{font-size:15px;font-weight:700;margin-bottom:8px}
 #regions i{height:6px;background:#cbdad6;border-radius:3px;overflow:hidden}
 #regions b{display:block;height:100%;background:var(--route)}
 #regions span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--soft)}
-details{font-size:14px;border-top:1px solid var(--line);padding-top:14px}
-summary{cursor:pointer;font-weight:700;font-size:15px}
-details h3{font-size:14px;margin-top:12px}
-details p{color:var(--soft);margin-top:3px}
+.big{font-size:18px;padding:13px}
+dialog{width:min(560px,100%);max-width:none;max-height:100%;margin:auto;border:0;padding:22px 20px 32px;background:var(--land);color:var(--ink);font-size:20px;line-height:1.5}
+dialog::backdrop{background:#17302f99}
+.gtop{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.gtop h2{font-size:26px;font-weight:800;letter-spacing:-.04em;line-height:1.3;margin:0}
+.gtop button{flex:none;background:none;border:1px solid var(--ink);border-radius:8px;min-height:48px;padding:0 16px;font-size:18px;font-weight:600}
+.phones{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 6px}
+.phones button{min-height:60px;border:2px solid var(--line);border-radius:8px;background:none;font-size:19px;font-weight:700}
+.phones button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+#steps{list-style:none;padding:0;margin-bottom:22px}
+#steps li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 14px;padding:18px 0;border-bottom:1px solid var(--line)}
+#steps .n{width:44px;height:44px;border-radius:50%;background:var(--route);color:#fff;font-size:22px;font-weight:800;display:grid;place-items:center}
+#steps .t{align-self:center}
+#steps .press{display:block;width:fit-content;max-width:100%;margin-top:8px;padding:9px 16px;border:2px solid var(--ink);border-radius:8px;background:#fff;font-size:22px;font-weight:800;line-height:1.35}
+#steps small{display:block;margin-top:8px;font-size:17px;color:var(--soft)}
+#guide .primary{font-size:22px;min-height:64px}
+.tip{margin-top:20px;font-size:17px;color:var(--soft)}
+.tip b{color:var(--ink)}
 .foot{font-size:13px;color:var(--soft);margin-top:auto}
 main{position:relative;overflow:hidden;min-height:0}
 canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -90,6 +104,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
     <div class="actions">
       <button class="primary" id="import">가져오기</button>
       <input type="file" id="file" multiple hidden>
+      <button class="second big" id="guideOpen">처음이세요? 쉬운 안내 보기</button>
       <button class="plain" id="demo">예시 데이터로 먼저 보기</button>
     </div>
     <div id="kakao" hidden>
@@ -113,16 +128,6 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
       <button class="second" id="download">이미지로 저장</button>
     </div>
     <section id="regionBox" hidden><h2>시도별 다녀온 시군구</h2><ul id="regions"></ul></section>
-    <details id="help" open>
-      <summary>어떤 파일을 가져오나요?</summary>
-      <h3>안드로이드</h3>
-      <p>휴대폰 설정 → 위치 → 위치 서비스 → 타임라인 → 타임라인 데이터 내보내기</p>
-      <h3>아이폰</h3>
-      <p>구글 지도 → 프로필 사진 → 설정 → 개인 콘텐츠 → 타임라인 데이터 내보내기</p>
-      <p>메뉴 이름은 버전에 따라 조금 다를 수 있습니다. 타임라인이 켜져 있던 기간만 기록이 있습니다.</p>
-      <h3>타임라인을 안 썼다면</h3>
-      <p>운동 앱의 GPX 파일이나, 위치가 저장된 JPG 사진 원본을 여러 장 골라도 됩니다.</p>
-    </details>
     <p class="foot">위치 기록은 이 브라우저 안에서만 처리되고 전송되거나 저장되지 않습니다. 행정구역 경계는 통계청 2018년 기준입니다(southkorea-maps).</p>
   </aside>
   <main id="stage">
@@ -138,6 +143,17 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
     </div>
   </main>
 </div>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <div class="gtop"><h2 id="guideTitle">이동 기록 가져오는 법</h2><button id="guideClose">닫기</button></div>
+  <p>내 휴대폰을 골라 주세요.</p>
+  <div class="phones" role="group" aria-label="휴대폰 종류">
+    <button data-os="android">삼성·안드로이드</button><button data-os="ios">아이폰</button>
+  </div>
+  <ol id="steps"></ol>
+  <button class="primary" id="guidePick">저장했어요. 파일 고르기</button>
+  <p class="tip"><b>'타임라인'에 기록이 없다고 나오나요?</b><br>타임라인을 켜 두지 않았던 기간은 기록이 남아 있지 않습니다. 이때는 운동 앱의 GPX 파일이나 위치가 저장된 JPG 사진으로도 만들 수 있습니다.</p>
+  <p class="tip">저장한 파일에는 집 위치와 다닌 곳이 모두 들어 있습니다. 다른 사람에게 보내지 마세요.</p>
+</dialog>
 <div id="drop" hidden>여기에 놓으면 가져옵니다</div>
 
 <script>
@@ -477,7 +493,6 @@ function show(year) {
     a.textContent = PROV[k] || k; b.style.width = got[k] / tot[k] * 100 + '%'; c.textContent = `${got[k]} / ${tot[k]}`;
     i.append(b); li.append(a, i, c); return li;
   }));
-  $('help').open = false;
   fit();
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) setPos(1); else { setPos(0); setPlaying(true); }
   return true;
@@ -585,6 +600,45 @@ $('share').onclick = async () => {
     else { download(file); say('이 브라우저는 바로 공유를 지원하지 않아 이미지로 저장했습니다. 저장된 이미지를 보내 주세요.'); }
   } catch (e) { if (e.name !== 'AbortError') say('공유하지 못했습니다. 이미지로 저장한 뒤 보내 주세요.', true); }
 };
+/* ---------- 쉬운 안내 (메뉴 이름: 구글 지도 고객센터 '타임라인 데이터 내보내기') ---------- */
+const STEPS = {
+  android: [
+    ['휴대폰 바탕화면에서 톱니바퀴 모양을 누르세요.', '설정'],
+    ['아래로 내려서 이것을 누르세요.', '위치', '안 보이면 맨 위 돋보기를 눌러 \'위치\'를 찾아보세요.'],
+    ['이어서 이것을 누르세요.', '위치 서비스'],
+    ['목록에서 이것을 누르세요.', '타임라인'],
+    ['이것을 누르세요.', '타임라인 데이터 내보내기', '비밀번호나 지문을 물으면 평소처럼 잠금을 푸세요.'],
+    ['이것을 누르세요.', '계속'],
+    ['저장할 곳이 나오면 그대로 두고 누르세요.', '저장', '파일 이름은 보통 Timeline.json입니다.'],
+    ['이 화면으로 돌아와 아래 빨간 단추를 누르고, 방금 저장한 파일을 고르세요.']
+  ],
+  ios: [
+    ['구글 지도 앱을 여세요.', 'Google 지도', '아이폰에 처음부터 있는 \'지도\' 앱이 아닙니다.'],
+    ['오른쪽 위 동그란 내 사진을 누르고, 이것을 누르세요.', '설정'],
+    ['이것을 누르세요.', '개인 콘텐츠'],
+    ['아래로 내려서 이것을 누르세요.', '타임라인 데이터 내보내기'],
+    ['아래에서 창이 올라오면 이것을 누르세요.', '파일에 저장'],
+    ['오른쪽 위에 있는 이것을 누르세요.', '저장', '파일 이름은 location-history.json입니다.'],
+    ['이 화면으로 돌아와 아래 빨간 단추를 누르고, \'파일 선택\'에서 방금 저장한 파일을 고르세요.']
+  ]
+};
+function showSteps(os) {
+  document.querySelectorAll('.phones button').forEach(b => b.setAttribute('aria-pressed', b.dataset.os === os));
+  const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
+  $('steps').replaceChildren(...STEPS[os].map(([text, press, note], i) => {
+    const li = document.createElement('li'), t = el('div', 't', text);
+    if (press) t.append(el('span', 'press', press));
+    if (note) t.append(el('small', '', note));
+    li.append(el('span', 'n', i + 1), t); return li;
+  }));
+}
+document.querySelectorAll('.phones button').forEach(b => b.onclick = () => showSteps(b.dataset.os));
+showSteps(/iPhone|iPad|Macintosh/.test(navigator.userAgent) ? 'ios' : 'android');
+$('guideOpen').onclick = () => { $('guide').showModal(); $('guide').scrollTop = 0; };
+$('guideClose').onclick = () => $('guide').close();
+$('guidePick').onclick = () => $('file').click();
+$('file').addEventListener('change', () => $('guide').close());
+
 if (/KAKAOTALK/i.test(navigator.userAgent)) {
   $('kakao').hidden = false;
   $('external').onclick = () => { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href); };

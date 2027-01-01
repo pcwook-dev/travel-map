@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- connect-src 'none': 이 페이지는 어떤 서버에도 데이터를 보낼 수 없음 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'">
+<!-- connect-src: 방문 횟수를 세는 주소 두 개만 허용. 위치 기록은 어디로도 보내지 않음 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src https://abacus.jasoncameron.dev/hit/m3d9e46c82c2038317017/ https://abacus.jasoncameron.dev/get/m3d9e46c82c2038317017/">
 <title>지난해 내가 다녀온 길</title>
 <meta name="description" content="휴대폰에 남은 이동 기록으로 내가 다닌 길을 대한민국 지도에 그려 드립니다. 기록은 내 폰 밖으로 나가지 않아요.">
 <meta property="og:type" content="website">
@@ -117,6 +117,13 @@ dialog::backdrop{background:#17302f99}
 .tip b{color:var(--ink)}
 .foot{font-size:13px;color:var(--soft);margin-top:auto}
 .src{margin-top:-12px}
+.maker{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:12px;font-size:16px}
+#visits{max-width:440px}
+#visits dd{font-size:24px}
+#visits dl{margin:6px 0 20px}
+#visits dl div{align-items:baseline}
+#visitDays dd{font-size:20px}
+#visits h3{font-size:18px;font-weight:700}
 .src a{color:inherit}
 main{position:relative;overflow:hidden;min-height:0}
 canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -200,8 +207,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
       <p id="dareSent" role="status"></p>
     </div>
     <section id="regionBox" hidden><h2>시도별 다녀온 시군구</h2><ul id="regions"></ul></section>
-    <p class="foot">위치 기록은 이 브라우저 안에서만 처리되고 전송되거나 저장되지 않습니다. </p>
+    <p class="foot">위치 기록은 이 브라우저 안에서만 처리되고 전송되거나 저장되지 않습니다. 방문 횟수만 외부 집계 서비스(Abacus)로 세며, 이때 IP 주소가 그 서비스에 보일 수 있습니다.</p>
     <p class="foot src">행정구역 경계는 2026년 10월 1일 기준입니다. 통계청 SGIS(공공누리 제1유형) 자료를 가공한 <a href="https://github.com/vuski/admdongkor" target="_blank" rel="noopener">vuski/admdongkor</a>(CC BY 4.0)를 시군구로 합치고 단순화했습니다.</p>
+    <p class="maker"><b>제작: pcwook</b><button class="plain" id="visitOpen">방문 수 보기</button></p>
   </aside>
   <main id="stage">
     <canvas id="base"></canvas><canvas id="route"></canvas>
@@ -217,6 +225,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
     </div>
   </main>
 </div>
+<dialog id="visits" aria-labelledby="visitsTitle">
+  <div class="gtop"><h2 id="visitsTitle">방문 수</h2><button id="visitClose">닫기</button></div>
+  <p id="visitSay" role="status"></p>
+  <dl id="visitSum"></dl>
+  <h3>최근 7일</h3>
+  <dl id="visitDays"></dl>
+  <p class="tip">누가 왔는지는 기록하지 않습니다. 한 사람이 카카오톡과 크롬에서 각각 열면 기기 두 대로 셉니다.</p>
+</dialog>
 <dialog id="quiz" aria-labelledby="quizTitle">
   <div class="gtop"><h2 id="quizTitle">기억 퀴즈</h2><button id="quizSkip">바로 결과 보기</button></div>
   <p id="quizAsk"></p>
@@ -1180,6 +1196,38 @@ if (/KAKAOTALK/i.test(navigator.userAgent)) {
   $('external').onclick = () => { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href); };
 }
 loadMap().catch(e => say(e.message, true));
+
+/* ---------- 방문 횟수: 숫자만 1씩 올림 ---------- */
+const COUNTER = 'https://abacus.jasoncameron.dev', SPACE = 'm3d9e46c82c2038317017', LIVE = location.hostname === 'pcwook-dev.github.io';
+const counter = (act, key) => fetch(`${COUNTER}/${act}/${SPACE}/${key}`, {credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store'});
+const dayKey = ago => 'd-' + new Date(Date.now() + KST - ago * DAY).toISOString().slice(0, 10);
+function countVisit() {
+  if (!LIVE) return;
+  const keys = ['total', dayKey(0)];
+  try { // 새로고침은 다시 세지 않음
+    if (sessionStorage.getItem('visited')) return; sessionStorage.setItem('visited', '1');
+    if (!localStorage.getItem('visited')) { localStorage.setItem('visited', '1'); keys.push('device'); }
+  } catch { /* 저장소가 막힌 브라우저는 방문 횟수만 셈 */ }
+  for (const k of keys) counter('hit', k).catch(() => {});
+}
+async function readCount(key) {
+  const r = await counter('get', key);
+  if (r.status === 404) return 0;
+  if (!r.ok) throw Error(r.status);
+  return (await r.json()).value;
+}
+$('visitOpen').onclick = async () => {
+  const row = (name, v) => { const d = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = name; b.textContent = v; d.append(a, b); return d; };
+  $('visitSum').replaceChildren(); $('visitDays').replaceChildren(); $('visitSay').textContent = '불러오는 중…'; $('visits').showModal();
+  try {
+    const [total, device, ...days] = await Promise.all(['total', 'device', ...Array.from({length: 7}, (_, i) => dayKey(i))].map(readCount));
+    $('visitSay').textContent = '';
+    $('visitSum').replaceChildren(row('오늘 방문', num(days[0]) + '번'), row('전체 방문', num(total) + '번'), row('방문한 기기', num(device) + '대'));
+    $('visitDays').replaceChildren(...days.map((v, i) => row(dayLabel(Date.now() - i * DAY), num(v) + '번')));
+  } catch { $('visitSay').textContent = '방문 수를 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.'; }
+};
+$('visitClose').onclick = () => $('visits').close();
+countVisit();
 </script>
 </body>
 </html>

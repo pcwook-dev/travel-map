@@ -75,14 +75,6 @@ h2{font-size:15px;font-weight:700;margin-bottom:8px}
 #dare td,#dare th{padding:5px 0} #dare tbody tr{border-top:1px solid #ffffff33}
 #dareSent{font-size:14px;color:var(--soft);margin-top:8px;white-space:pre-line;user-select:text;overflow-wrap:anywhere}
 #dareSent:empty{display:none}
-#quiz{max-width:480px}
-#quizAsk{font-size:24px;font-weight:800;letter-spacing:-.03em;line-height:1.35;margin:4px 0 14px}
-#quizPick{display:grid;gap:10px}
-#quizPick button{min-height:60px;border:2px solid var(--line);border-radius:8px;background:none;font-size:20px;font-weight:700}
-#quizPick button:disabled{opacity:1}
-#quizPick .right{background:var(--ink);border-color:var(--ink);color:#fff}
-#quizPick .wrong{text-decoration:line-through;color:var(--soft)}
-#quizSay{min-height:3em;margin:14px 0 10px}
 .big{font-size:18px;padding:13px}
 dialog{width:min(560px,100%);max-width:none;max-height:100%;margin:auto;border:0;padding:22px 20px 32px;background:var(--land);color:var(--ink);font-size:20px;line-height:1.5}
 dialog::backdrop{background:#17302f99}
@@ -235,13 +227,6 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
   <h3>최근 7일</h3>
   <dl id="visitDays"></dl>
   <p class="tip">누가 왔는지는 기록하지 않습니다. 한 사람이 카카오톡과 크롬에서 각각 열면 기기 두 대로 셉니다.</p>
-</dialog>
-<dialog id="quiz" aria-labelledby="quizTitle">
-  <div class="gtop"><h2 id="quizTitle">기억 퀴즈</h2><button id="quizSkip">바로 결과 보기</button></div>
-  <p id="quizAsk"></p>
-  <div id="quizPick"></div>
-  <p id="quizSay" role="status"></p>
-  <button class="primary" id="quizNext" hidden></button>
 </dialog>
 <dialog id="movie" aria-labelledby="movieTitle">
   <div class="gtop"><h2 id="movieTitle">동영상 만들기</h2><button id="movieClose">닫기</button></div>
@@ -574,7 +559,7 @@ function makeReview(t, log) {
   if (t.days >= 30) out.push([`가장 바빴던 달은 ${m + 1}월. 한 달 동안 ${Math.round(month[m]).toLocaleString('ko-KR')}km를 움직였어요.`]);
   const been = new Set([...t.seen].map(r => r.code.slice(0, 2))), rest = Object.keys(PROV).filter(k => !been.has(k));
   out.push([rest.length ? `${PROV[rest[0]]}에는 아직 발자국이 없어요. ${t.year + 1}년에 한번 어떠세요?` : '게다가 전국 모든 시도에 발자국을 남기셨어요!']);
-  return {title, regular: regular?.name || null, places, month, lines: out, hidden: !!(home || work), home, work};
+  return {title, regular: regular?.name || null, lines: out, hidden: !!(home || work)};
 }
 
 /* ---------- 그리기 ---------- */
@@ -793,53 +778,6 @@ async function sendLink(text, url, out, what) {
 }
 const ADDRESS = 'pcwook-dev.github.io/travel-map';
 
-/* ---------- 퀴즈 ---------- */
-const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-function makeQuiz(t) {
-  const out = [], unit = t.total >= 3000 ? 100 : t.total >= 300 ? 10 : 1, r = v => `약 ${num(Math.round(v / unit) * unit)}km`;
-  if (t.total >= 30) out.push({q: `${t.range ? t.range + ', ' : ''}모두 몇 km나 움직였을까요?`, a: r(t.total), no: shuffle([.3, .55, 1.7, 2.6]).slice(0, 3).map(k => r(t.total * k)), say: `정확히는 ${num(t.total)}km예요.`});
-  const {places, month, home, work} = t.review, top = places[0];
-  if (top && (!places[1] || places[1].days < top.days)) {
-    const skip = new Set([top.name, home, work]), pool = list => shuffle([...new Set(list.map(placeOf))].filter(n => !skip.has(n)));
-    const no = pool([...t.seen]).slice(0, 3); no.forEach(n => skip.add(n));
-    if (no.length < 3) no.push(...pool(geo.regions).slice(0, 3 - no.length));
-    out.push({q: (home || work ? '집과 직장 근처를 빼고, ' : '') + '가장 여러 날 머문 곳은 어디일까요?', a: top.name, no, say: `${top.days}일이나 계셨어요.`});
-  }
-  const on = month.map((v, i) => [i + 1, v]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
-  if (on.length >= 3 && Math.round(on[0][1]) > Math.round(on[1][1])) out.push({q: '가장 많이 돌아다닌 달은 언제일까요?', a: on[0][0] + '월', no: shuffle(on.slice(1)).slice(0, 3).map(x => x[0] + '월'), say: `그달에만 ${num(on[0][1])}km를 움직였어요.`});
-  return out;
-}
-function startQuiz() {
-  const list = trip ? makeQuiz(trip) : []; if (!list.length) return;
-  setPlaying(false); setPos(0); // 지도는 퀴즈가 끝난 뒤 처음부터 재생
-  let at = 0, hit = 0;
-  const ask = () => {
-    const x = list[at]; $('quizTitle').textContent = `기억 퀴즈 ${at + 1}/${list.length}`;
-    $('quizAsk').textContent = x.q; $('quizSay').textContent = ''; $('quizNext').hidden = true; $('quizPick').hidden = false;
-    $('quizPick').replaceChildren(...shuffle([x.a, ...x.no]).map(c => {
-      const b = document.createElement('button'); b.textContent = c;
-      b.onclick = () => {
-        const ok = c === x.a; if (ok) hit++;
-        for (const o of $('quizPick').children) { o.disabled = true; if (o.textContent === x.a) o.className = 'right'; else if (o === b) o.className = 'wrong'; }
-        $('quizSay').textContent = (ok ? '맞았어요! ' : `아쉬워요, 정답은 ${x.a}. `) + x.say;
-        $('quizNext').textContent = at + 1 < list.length ? '다음 문제' : '내 점수 보기'; $('quizNext').hidden = false; $('quizNext').focus();
-      };
-      return b;
-    }));
-  };
-  $('quizNext').onclick = () => {
-    if (at >= list.length) { $('quiz').close(); return; }
-    if (++at < list.length) { ask(); return; }
-    $('quizTitle').textContent = '퀴즈 끝!'; $('quizPick').hidden = true;
-    $('quizAsk').textContent = `${list.length}문제 중 ${hit}개를 맞혔어요`;
-    $('quizSay').textContent = hit === list.length ? '기억력이 대단하시네요. 여행 일기를 따로 쓰시는 건 아니죠?' : hit ? '꽤 기억하고 계시네요. 나머지는 지도가 알려 드릴게요.' : '괜찮아요. 잊어버린 길까지 지도가 다 기억하고 있어요.';
-    $('quizNext').textContent = '지도에서 결과 보기';
-  };
-  ask(); $('quiz').showModal();
-}
-$('quizSkip').onclick = () => $('quiz').close();
-$('quiz').onclose = () => { if (trip && !matchMedia('(prefers-reduced-motion: reduce)').matches) { setPos(0); setPlaying(true); } else if (trip) { setPos(1); armed = true; checkOffer(); } };
-
 function accept(pts, note) {
   pts.sort((a, b) => a.t - b.t); all = pts;
   const count = {};
@@ -850,8 +788,8 @@ function accept(pts, note) {
   $('year').replaceChildren(...years.map(y => new Option(y, y, false, y === year)));
   say((year === 2026 ? '' : `2026년 기록이 없어 ${year}년을 보여드립니다.`) + note);
   answered = armed = false; show(year); checkOffer();
-  if (!isDemo) startQuiz();
   if (innerWidth <= 760) stage.scrollIntoView({behavior: 'instant'});
+  if (!playing) { armed = true; checkOffer(); } // 움직임 줄이기 설정에서는 재생 없이 바로 결과
 }
 $('year').onchange = e => { if (all.length) show(+e.target.value); };
 
